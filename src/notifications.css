@@ -1,0 +1,363 @@
+.header-actions .MuiIconButton-root.notification-bell {
+  display: inline-flex;
+  position: relative;
+  color: #f5f6ef;
+}
+.notification-bell i,
+.alert-row i {
+  width: 10px;
+  height: 10px;
+  background: #d8f878;
+  border-radius: 50%;
+  flex: none;
+}
+.notification-bell i {
+  position: absolute;
+  top: 7px;
+  right: 8px;
+  box-shadow: 0 0 0 2px #111310;
+}
+.showing-alerts .engine-status,
+.showing-alerts footer {
+  display: none;
+}
+.alerts {
+  max-width: 720px;
+  margin: auto;
+  padding: 8px 0 42px;
+}
+.alerts > .MuiIconButton-root {
+  margin-left: -12px;
+}
+.alerts h1 {
+  font-size: clamp(32px, 5vw, 44px);
+  margin: 10px 0 0;
+  letter-spacing: -0.04em;
+}
+.alerts-action {
+  text-align: right;
+}
+.alerts-action .MuiButton-root {
+  padding: 0;
+  font-weight: 500;
+}
+.alerts h2 {
+  font-size: 16px;
+  color: #adb0a8;
+  margin: 22px 0 10px;
+}
+.alerts section:first-of-type h2 {
+  margin-top: 4px;
+}
+.alert-row {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  border: 0;
+  border-bottom: 1px solid #30332e;
+  color: #f5f6ef;
+  background: none;
+  text-align: left;
+  gap: 14px;
+  padding: 16px 10px;
+  min-height: 78px;
+  cursor: pointer;
+  font: inherit;
+}
+.alert-row > span {
+  height: 44px;
+  width: 44px;
+  display: grid;
+  place-items: center;
+  background: #20231e;
+  border-radius: 13px;
+  flex: none;
+}
+.alert-row > div {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.alert-row b {
+  font-size: 16px;
+  line-height: 1.35;
+  font-weight: 500;
+}
+.alert-row small,
+.sheet-inner small {
+  display: block;
+  font-size: 13px;
+  color: #b5b9b1;
+  margin-top: 4px;
+}
+.alert-row.unread {
+  background: #29311d;
+  border-radius: 14px;
+  border-color: transparent;
+  margin: 4px 0;
+}
+.alert-row.unread > span {
+  background: #181d13;
+  color: #d8f878;
+}
+.alert-row:hover {
+  background: #33392c;
+}
+.notification-sheet .MuiDrawer-paper {
+  max-width: 480px;
+  width: 100%;
+  margin: auto;
+  max-height: 94dvh;
+  border-radius: 26px 26px 0 0;
+  background: #20231e;
+  color: #f5f6ef;
+  overscroll-behavior: contain;
+}
+.notification-sheet .MuiBackdrop-root {
+  background: #0008;
+}
+.sheet-inner {
+  padding: 0 20px calc(14px + env(safe-area-inset-bottom));
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.sheet-inner .sheet-handle {
+  border: 0;
+  background: transparent;
+  width: 84px;
+  height: 32px;
+  cursor: pointer;
+}
+.sheet-handle i {
+  display: block;
+  margin: auto;
+  width: 53px;
+  height: 5px;
+  border-radius: 4px;
+  background: #999c96;
+}
+.sheet-icon {
+  display: grid;
+  place-items: center;
+  background: #d8f878;
+  color: #111310;
+  width: 62px;
+  height: 62px;
+  border-radius: 50%;
+  margin: 0 auto 12px;
+}
+.sheet-icon.decline {
+  background: #ff9586;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .sheet-icon.success {
+    animation: review-pop 0.36s ease-out;
+  }
+  @keyframes review-pop {
+    0% {
+      transform: scale(0.7);
+    }
+    75% {
+      transform: scale(1.08);
+    }
+    100% {
+      transform: scale(1);
+    }
+  }
+}
+.sheet-inner h2 {
+  font-size: 28px;
+  letter-spacing: -0.035em;
+  margin: 0;
+  line-height: 1.18;
+}
+.sheet-inner p {
+  margin: 12px 0;
+}
+.sheet-inner .sheet-sub {
+  margin: 5px 0 18px;
+  color: #ced1c9;
+  line-height: 1.4;
+}
+.alert-goal {
+  border: 1px solid #41453c;
+  background: #191c17;
+  border-radius: 15px;
+  text-align: left;
+  padding: 14px;
+  margin: 14px 0;
+}
+.alert-goal > div,
+.alert-stats,
+.review-note,
+.alert-bars {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.alert-goal svg,
+.alert-stats svg {
+  color: #d8f878;
+  flex: none;
+}
+.alert-goal b {
+  font-size: 18px;
+  flex: 1;
+}
+.alert-goal span {
+  color: #ced1c9;
+}
+.alert-goal .alert-bars {
+  gap: 5px;
+  margin: 12px 0 8px;
+}
+.alert-bars i {
+  height: 10px;
+  background: #585c53;
+  flex: 1;
+  border-radius: 10px;
+}
+.alert-bars .filled {
+  background: #d8f878;
+}
+.alert-stats {
+  margin: 18px 0;
+  gap: 0;
+}
+.alert-stats > div {
+  flex: 1;
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  color: #c7cbc1;
+  font-size: 14px;
+}
+.alert-stats > div + div {
+  border-left: 1px solid #40443a;
+}
+.alert-stats strong {
+  font-size: 23px;
+  color: #f5f6ef;
+}
+.alert-stats svg {
+  height: 30px;
+  width: 30px;
+}
+.sheet-inner .evidence-photo {
+  padding: 0;
+  margin: 14px 0;
+  width: 100%;
+}
+.sheet-inner .evidence-photo img {
+  width: 100%;
+  height: auto;
+  max-height: 35dvh;
+  object-fit: contain;
+  border-radius: 12px;
+}
+.sheet-inner .evidence-photo figcaption,
+.sheet-inner .evidence-photo a {
+  display: none;
+}
+.sheet-inner .sheet-thumb img {
+  height: clamp(90px, 15dvh, 155px);
+  object-fit: cover;
+}
+.review-note {
+  margin: 14px 0;
+  text-align: left;
+  line-height: 1.45;
+}
+.review-note span {
+  display: grid;
+  place-items: center;
+  height: 40px;
+  width: 40px;
+  flex: none;
+  background: #40433c;
+  border-radius: 50%;
+}
+.sheet-actions {
+  margin-top: 16px;
+}
+.sheet-actions .MuiButton-contained {
+  font-size: 17px;
+  font-weight: 750;
+  min-height: 50px;
+}
+.sheet-actions .MuiButton-text {
+  color: #f5f6ef;
+}
+@media (max-width: 650px) {
+  .showing-alerts header {
+    display: none;
+  }
+  .showing-alerts main {
+    padding-top: 4px;
+  }
+  .header-actions .wallet-pill span {
+    display: none;
+  }
+  .header-actions .wallet-pill svg {
+    display: block;
+    width: 19px;
+  }
+  .header-actions .wallet-pill {
+    padding: 5px !important;
+    min-width: 35px;
+    justify-content: center;
+    border: 0;
+  }
+  .header-actions .MuiIconButton-root.notification-bell {
+    min-width: 36px;
+    padding: 5px;
+  }
+  .alerts {
+    margin-inline: -4px;
+  }
+  .alert-row {
+    padding: 14px 8px;
+    gap: 10px;
+  }
+}
+@media (max-width: 360px) {
+  .app .brand {
+    font-size: 21px;
+  }
+  .app .header-actions {
+    gap: 0;
+  }
+  .app .header-actions .review-header {
+    font-size: 11px !important;
+    padding: 3px !important;
+  }
+}
+
+.sheet-thumb,
+.sheet-full {
+  position: relative;
+}
+.sheet-thumb button,
+.sheet-full button {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  border: none;
+  background: none;
+  cursor: zoom-in;
+}
+.sheet-full button {
+  cursor: zoom-out;
+}
+@media (max-width: 382px) {
+  .header-actions .wallet-pill b {
+    display: none;
+  }
+}
+@media (min-width: 383px) and (max-width: 650px) {
+  .header-actions .wallet-pill b {
+    font-size: 12px;
+  }
+  .header-actions .wallet-pill svg {
+    display: none;
+  }
+}

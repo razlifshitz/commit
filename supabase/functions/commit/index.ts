@@ -1,0 +1,486 @@
+import { streaks } from "../_shared/streaks.ts";
+import { createClient } from "npm:@supabase/supabase-js@2.121.0";
+import {
+  cheer,
+  receivedCheers,
+  nextWake,
+  applyCommand,
+  checkId,
+  fresh,
+  inbox,
+  progress,
+  decide,
+  selectedReviewers,
+  MAX_PHOTO,
+  DAY,
+  type Command,
+} from "../_shared/beta.ts";
+import { reconcile, assertState, type EngineState } from "../_shared/engine.ts";
+import { notify, setupPush, deliver } from "./push.ts";
+
+const env = (k: string) => Deno.env.get(k) || "";
+const db = createClient(env("SUPABASE_URL"), env("SUPABASE_SERVICE_ROLE_KEY"), {
+  auth: { persistSession: false, autoRefreshToken: false },
+});
+const files = db.storage.from("commit-proof");
+const headers = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers":
+    "authorization, apikey, content-type, x-client-info",
+  "Cache-Control": "no-store",
+};
+const json = (body: unknown, status = 200) =>
+  Response.json(body, { headers, status });
+type Account = {
+  id: string;
+  name: string;
+  partner: string | null;
+  friends: string[];
+  invite: string | null;
+  expires: string | null;
+  revision: number;
+  snapshot: EngineState;
+};
+const accounts = () => db.from("commit_accounts");
+function ok<T>(r: { data: T; error: unknown }) {
+  if (r.error) throw Error("Database unavailable. Please retry.");
+  return r.data;
+}
+function version(revision: number, peers: { id: string; revision: number }[]) {
+  return [revision, ...peers.map((p) => p.id + "@" + p.revision)].join(":");
+}
+async function get(id: string): Promise<Account> {
+  const a = ok(await accounts().select().eq("id", id).single()) as Account;
+  assertState(a.snapshot);
+  return a;
+}
+async function save(a: Account, next: EngineState) {
+  next.revision = a.revision + 1;
+  assertState(next);
+  const changed = ok(
+    await accounts()
+      .update({
+        wake_at: new Date().toISOString(),
+        snapshot: next,
+        revision: next.revision,
+      })
+      .eq("id", a.id)
+      .eq("revision", a.revision)
+      .select("id"),
+  );
+  if (!changed?.length)
+    throw Error("Data changed on another device. Refresh and try again.");
+  a.snapshot = next;
+  a.revision = next.revision;
+}
+async function tick(a: Account, now: number) {
+  const s = a.snapshot,
+    n = reconcile(s, now);
+  if (
+    n.ledger.length !== s.ledger.length ||
+    n.occurrences.length !== s.occurrences.length ||
+    n.occurrences.some((o, i) => o.status !== s.occurrences[i].status) ||
+    n.goals.some((g, i) => g.cursor !== s.goals[i].cursor)
+  )
+    await save(a, n);
+  else a.snapshot = n;
+}
+async function housekeeping(now: number) {
+  let after = "";
+  while (true) {
+    const query = accounts()
+      .select()
+      .lte("wake_at", new Date(now).toISOString())
+      .order("id")
+      .limit(25);
+    const rows = ok(await (after ? query.gt("id", after) : query)) as Account[];
+    for (const a of rows) {
+      try {
+        await tick(a, now);
+        const old = a.snapshot.evidence.filter(
+          (e) =>
+            e.photo &&
+            !e.photo.expired &&
+            e.status !== "pending" &&
+            e.reviewedAt &&
+            e.reviewedAt < now - 90 * DAY,
+        );
+        if (old.length) {
+          const { error } = await files.remove(
+            old.map((e) => a.id + "/" + e.photo!.id),
+          );
+          if (!error) {
+            for (const e of old) e.photo!.expired = true;
+            await save(a, a.snapshot);
+          }
+        }
+        await notify(db, a, now);
+        ok(
+          await accounts()
+            .update({ wake_at: nextWake(a.snapshot, now) })
+            .eq("id", a.id)
+            .eq("revision", a.revision),
+        );
+      } catch {
+        console.error("Scheduled account update needs retry");
+      }
+    }
+    if (rows.length < 25) break;
+    after = rows[rows.length - 1].id;
+  }
+  const pending = ok(
+    await db
+      .from("commit_alerts")
+      .select("owner")
+      .eq("sent", false)
+      .gte("created", new Date(now - 900000).toISOString()),
+  );
+  for (const owner of new Set((pending || []).map((r) => r.owner)))
+    await deliver(db, owner, now);
+  await db
+    .from("commit_alerts")
+    .delete()
+    .lt("created", new Date(now - 30 * DAY).toISOString());
+}
+Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") return new Response("ok", { headers });
+  if (req.method !== "POST") return json({ error: "POST required" }, 405);
+  try {
+    const now = Date.now();
+    if (req.headers.has("x-commit-cron")) {
+      const secret = ok(
+        await db
+          .from("commit_config")
+          .select("value")
+          .eq("key", "cron")
+          .single(),
+      );
+      if (!secret?.value || req.headers.get("x-commit-cron") !== secret.value)
+        return json({ error: "Denied" }, 403);
+      await housekeeping(now);
+      return json({ ok: true });
+    }
+    const token = req.headers.get("Authorization")?.replace(/^Bearer /, "");
+    if (!token) return json({ error: "Please sign in." }, 401);
+    const {
+      data: { user },
+      error,
+    } = await db.auth.getUser(token);
+    if (
+      error ||
+      !user?.email_confirmed_at ||
+      user.app_metadata.provider !== "google"
+    )
+      return json({ error: "Sign in with Google to continue." }, 401);
+    const id = user.id;
+    const body = await req.json();
+    const { type } = body;
+    const cutoff = new Date(now - 30 * DAY).toISOString();
+    async function alerts() {
+      const rows = [];
+      for (let start = 0; ; start += 500) {
+        const page =
+          ok(
+            await db
+              .from("commit_alerts")
+              .select("key,message,created,read_at")
+              .eq("owner", id)
+              .gte("created", cutoff)
+              .order("created", { ascending: false })
+              .order("key")
+              .range(start, start + 499),
+          ) ?? [];
+        rows.push(...page);
+        if (page.length < 500) return rows;
+      }
+    }
+    if (type === "readAlerts") {
+      const keys = body.keys;
+      if (
+        !Array.isArray(keys) ||
+        !keys.length ||
+        keys.length > 100 ||
+        !keys.every(
+          (k) => typeof k === "string" && /^[a-zA-Z0-9:_-]{1,250}$/.test(k),
+        )
+      )
+        throw Error("Invalid alert selection.");
+      ok(
+        await db
+          .from("commit_alerts")
+          .update({ read_at: new Date(now).toISOString() })
+          .eq("owner", id)
+          .is("read_at", null)
+          .gte("created", cutoff)
+          .in("key", keys),
+      );
+      return json({ ok: true });
+    }
+    if (type === "sync" && body.version) {
+      const head = ok(
+        await accounts().select("revision,friends").eq("id", id).maybeSingle(),
+      );
+      if (head) {
+        const versions = head.friends.length
+          ? ok(
+              await accounts()
+                .select("id,revision")
+                .in("id", head.friends)
+                .order("id"),
+            )
+          : [];
+        if (body.version === version(head.revision, versions || []))
+          return json({ unchanged: true, now, alerts: await alerts() });
+      }
+    }
+    if (type === "sync") {
+      const name =
+        String(
+          user.identities?.find((i) => i.provider === "google")?.identity_data
+            ?.given_name ||
+            user.user_metadata.name ||
+            "Member",
+        )
+          .trim()
+          .slice(0, 60) || "Member";
+      ok(
+        await accounts().upsert(
+          { id, name, snapshot: fresh(now) },
+          { onConflict: "id", ignoreDuplicates: true },
+        ),
+      );
+    }
+    let me = await get(id);
+    if (type === "invite" || type === "revoke") {
+      const invite = type === "invite" ? crypto.randomUUID() : null;
+      ok(
+        await accounts()
+          .update({
+            invite,
+            expires: new Date(now + DAY).toISOString(),
+            revision: me.revision + 1,
+          })
+          .eq("id", id)
+          .eq("revision", me.revision)
+
+          .select()
+          .single(),
+      );
+      me = await get(id);
+    } else if (type === "accept") {
+      const { error } = await db.rpc("commit_pair", {
+        member: id,
+        token: checkId(body.token),
+      });
+      if (error)
+        throw Error(
+          "Invite expired, already used, or account already connected.",
+        );
+      me = await get(id);
+    }
+    const peers = me.friends.length
+      ? (ok(
+          await accounts().select().in("id", me.friends).order("id"),
+        ) as Account[])
+      : [];
+    if (peers.some((p) => !p.friends.includes(id)))
+      throw Error("Invalid connection.");
+    const visible = (p: Account) => inbox(p.snapshot, me.name, id, p.partner);
+    if (type === "photo") {
+      const pid = checkId(body.id);
+      const owner =
+        !body.ownerId && me.snapshot.evidence.some((e) => e.photo?.id === pid)
+          ? me
+          : peers.find(
+              (p) =>
+                (!body.ownerId || p.id === body.ownerId) &&
+                visible(p).some((e) => e.photo?.id === pid),
+            );
+      if (!owner) throw Error("Photo unavailable.");
+      const link = ok(await files.createSignedUrl(owner.id + "/" + pid, 60));
+      if (!link) throw Error("Photo unavailable.");
+      return json({ url: link.signedUrl });
+    }
+    if (type === "subscribe" || type === "unsubscribe") {
+      const sub = body.subscription;
+      const u = new URL(sub.endpoint);
+      if (
+        u.protocol !== "https:" ||
+        u.port ||
+        u.username ||
+        u.password ||
+        !/^(fcm\.googleapis\.com|(?:[\w-]+\.)*push\.apple\.com|(?:[\w-]+\.)*push\.services\.mozilla\.com)$/.test(
+          u.hostname,
+        ) ||
+        JSON.stringify(sub).length > 4096
+      )
+        throw Error("Unsupported push provider.");
+      if (type === "unsubscribe")
+        ok(
+          await db
+            .from("commit_devices")
+            .delete()
+            .eq("owner", id)
+            .eq("endpoint", sub.endpoint),
+        );
+      else {
+        ok(
+          await db
+            .from("commit_devices")
+            .upsert({ owner: id, endpoint: sub.endpoint, subscription: sub }),
+        );
+        await notify(db, me, now, sub.endpoint);
+      }
+    }
+    if (type === "cheer") {
+      const next = cheer(me, peers, body, now);
+      if (next !== me.snapshot) await save(me, next);
+    } else if (type === "action") {
+      const c: Command = body.command;
+      const target =
+        c.type === "review"
+          ? peers.find(
+              (p) =>
+                p.id === c.ownerId &&
+                visible(p).some(
+                  (r) =>
+                    r.id === c.id &&
+                    (r.kind === "proof" ? "proof" : "exception") === c.kind,
+                ),
+            )
+          : me;
+      const selected =
+        c.type === "create" &&
+        (c.draft.verification === "Friend" || c.draft.strictness !== "Strict")
+          ? selectedReviewers(c.reviewerIds, peers)
+          : [];
+      if (!target) throw Error("Connect a friend first.");
+      let bytes: Uint8Array | undefined,
+        path = "";
+      if (c.type === "proof" && c.photo) {
+        if (typeof body.image !== "string" || body.image.length > 220000)
+          throw Error("Choose a smaller photo.");
+        bytes = Uint8Array.from(atob(body.image), (v) => v.charCodeAt(0));
+        if (
+          bytes.length > MAX_PHOTO ||
+          bytes[0] !== 255 ||
+          bytes[1] !== 216 ||
+          bytes[2] !== 255 ||
+          bytes.at(-2) !== 255 ||
+          bytes.at(-1) !== 217
+        )
+          throw Error("Invalid JPEG.");
+        c.photo = {
+          type: "image/jpeg",
+          size: bytes.length,
+          id: checkId(c.photo.id),
+          name: "proof.jpg",
+        };
+        path = id + "/" + c.photo.id;
+      }
+      const next =
+        c.type === "review"
+          ? decide(target.snapshot, c, now, me, target.partner)
+          : applyCommand(
+              me.snapshot,
+              c,
+              now,
+              selected.map((p) => p.name).join(", ") || null,
+            );
+      if (c.type === "create")
+        next.goals.at(-1)!.reviewerIds = selected.map((p) => p.id);
+      let uploaded = false;
+      if (
+        bytes &&
+        c.type === "proof" &&
+        !target.snapshot.evidence.some((e) => e.photo?.id === c.photo?.id)
+      ) {
+        const { error } = await files.upload(path, bytes, {
+          contentType: "image/jpeg",
+          upsert: false,
+        });
+        if (error)
+          throw Error("Photo upload failed. Please select the photo again.");
+        uploaded = true;
+      }
+      try {
+        await save(target, next);
+      } catch (err) {
+        // Only remove an upload on a confirmed revision conflict, never on an ambiguous timeout.
+        if (
+          uploaded &&
+          err instanceof Error &&
+          err.message.startsWith("Data changed")
+        )
+          await files.remove([path]);
+        throw err;
+      }
+      if (c.type === "proof" || c.type === "exception" || c.type === "review") {
+        // Only committed actions can trigger alerts. The scheduled scan recovers
+        // interrupted work without making the submission depend on a push provider.
+        const work = notify(db, target, now, undefined, c).catch(() =>
+          console.error("Immediate review notification deferred to scheduler"),
+        );
+        const runtime = (
+          globalThis as typeof globalThis & {
+            EdgeRuntime?: { waitUntil(work: Promise<void>): void };
+          }
+        ).EdgeRuntime;
+        if (runtime) runtime.waitUntil(work);
+        else await work;
+      }
+    } else if (
+      ![
+        "sync",
+        "accept",
+        "invite",
+        "revoke",
+        "subscribe",
+        "unsubscribe",
+      ].includes(type)
+    )
+      throw Error("Unknown request.");
+    await tick(me, now);
+    const inviter =
+      body.token && type === "sync"
+        ? ok(
+            await accounts()
+              .select("name")
+              .eq("invite", checkId(body.token))
+              .neq("id", id)
+              .gt("expires", new Date().toISOString())
+              .maybeSingle(),
+          )
+        : null;
+    return json({
+      alerts: await alerts(),
+      vapid: await setupPush(db),
+      state: me.snapshot,
+      name: me.name,
+      partner: peers[0]?.name || null,
+      friends: peers.map((p) => {
+        const runs = streaks(p.snapshot);
+        return {
+          name: p.name,
+          id: p.id,
+          cheers: receivedCheers(p.snapshot, id, me.snapshot, now),
+          streak: runs.personal,
+          goals: progress(p.snapshot, id, p.partner, runs),
+        };
+      }),
+      inbox: peers
+        .flatMap((p) =>
+          visible(p).map((r) => ({ ...r, ownerId: p.id, ownerName: p.name })),
+        )
+        .sort((a, b) => b.submittedAt - a.submittedAt),
+      version: version(me.revision, peers),
+      invite: me.expires && Date.parse(me.expires) > now ? me.invite : null,
+      inviter: inviter?.name,
+    });
+  } catch (e) {
+    return json(
+      { error: e instanceof Error ? e.message : "Request failed." },
+      400,
+    );
+  }
+});

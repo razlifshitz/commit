@@ -1,0 +1,396 @@
+.mode-picker {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 14px;
+}
+.mode-picker > b {
+  grid-column: 1/-1;
+  font-size: 15px;
+}
+.mode-picker button {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 16px;
+  border-radius: 15px;
+  border: 1px solid #474c42;
+  background: #191c17;
+  text-align: left;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+.mode-picker button[aria-pressed="true"] {
+  border-color: #d8f878;
+  color: #d8f878;
+  background: #2b3320;
+}
+.mode-picker button svg {
+  flex: none;
+}
+.mode-picker small {
+  display: block;
+  color: #bdc4b6;
+  margin-top: 4px;
+  line-height: 1.4;
+}
+.progress-home .engine-status,
+.progress-home footer {
+  display: none;
+}
+.progress-home .header-actions .review-header {
+  display: none;
+}
+.progress-home header {
+  height: 76px;
+}
+.progress-home header .brand {
+  font-size: 34px;
+  letter-spacing: -1.6px;
+}
+.progress-home .header-actions {
+  gap: 10px;
+}
+.progress-home .avatar {
+  color: #fff;
+  background: #363934;
+  border: 0;
+}
+.progress-home main {
+  padding-top: 6px;
+}
+.commit-today {
+  --lime: #d8f878;
+  overflow-wrap: anywhere;
+}
+.commit-today button:not(.MuiButton-root) {
+  cursor: pointer;
+  color: inherit;
+  font: inherit;
+  background: none;
+  text-align: left;
+  border: 0;
+  padding: 0;
+}
+.commit-today .ct-date {
+  margin: 3px 0 5px;
+  font-weight: 550;
+  font-size: 13px;
+  color: #b6b9b2;
+  letter-spacing: 0.03em;
+}
+.commit-today h1 {
+  font-size: clamp(28px, 7.8vw, 42px);
+  line-height: 1.2;
+  letter-spacing: -0.04em;
+  margin: 0 0 18px;
+}
+.commit-today button.ct-hero {
+  display: block;
+  width: 100%;
+  border-radius: 20px;
+  color: #11170b;
+  background: var(--lime);
+  padding: 17px 18px 16px;
+}
+.ct-hero-line,
+.ct-days,
+.ct-heading,
+.ct-line,
+.ct-actions,
+.ct-note,
+.ct-streak {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.ct-hero-line,
+.ct-days,
+.ct-heading {
+  justify-content: space-between;
+}
+.ct-hero-line strong {
+  display: block;
+  font-size: clamp(26px, 7.8vw, 35px);
+  line-height: 1.15;
+  font-weight: 750;
+  letter-spacing: -0.045em;
+  margin-bottom: 4px;
+}
+.ct-hero-line span span {
+  font-size: 16px;
+  font-weight: 500;
+}
+.ct-hero-line svg {
+  flex: none;
+}
+.ct-days {
+  margin-top: 15px;
+  border-top: 1px solid #1c22172e;
+  padding-top: 12px;
+  gap: 2px;
+}
+.ct-days > span {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.ct-days i {
+  border: 2px solid #1e2516;
+  border-radius: 50%;
+  width: 21px;
+  height: 21px;
+  display: grid;
+  place-items: center;
+  font-style: normal;
+}
+.ct-days .rest i {
+  transform: scale(0.34);
+  background: #192111;
+}
+.ct-days .done i {
+  background: #151b0f;
+  color: var(--lime);
+}
+.ct-days [aria-current="date"] i {
+  outline: 2px solid #151b0f;
+  outline-offset: 3px;
+}
+.ct-days .missed i {
+  background: #ff9985;
+}
+.ct-days .waiting i {
+  background: #ffd198;
+}
+.ct-heading {
+  margin: 21px 3px 11px;
+}
+.ct-heading h2 {
+  font-size: 23px;
+  line-height: 1.22;
+  letter-spacing: -0.04em;
+  margin: 0;
+}
+.ct-heading > span,
+.commit-today small,
+.ct-card p,
+.ct-card > span {
+  color: #b9bcb4;
+  font-size: 15px;
+}
+.commit-today .ct-card,
+.commit-today button.ct-card {
+  display: block;
+  width: 100%;
+  margin-bottom: 10px;
+  border-radius: 17px;
+  background: #20231e;
+  padding: 15px;
+}
+.commit-today button.ct-line {
+  width: 100%;
+  display: flex;
+  gap: 13px;
+  align-items: center;
+  min-height: 37px;
+}
+.ct-line > svg {
+  color: var(--lime);
+  flex: none;
+  width: 29px;
+  height: 29px;
+}
+.ct-line span,
+.ct-line > b {
+  flex: 1;
+  min-width: 0;
+}
+.ct-line b {
+  font-size: 18px;
+  letter-spacing: -0.025em;
+  line-height: 1.3;
+  font-weight: 650;
+}
+.ct-line small {
+  display: block;
+  line-height: 1.3;
+}
+.ct-line span small {
+  margin-top: 2px;
+}
+.commit-today .ct-result svg {
+  background: var(--lime);
+  border-radius: 50%;
+  stroke-width: 3;
+  padding: 4px;
+  color: #151810;
+  width: 27px;
+  height: 27px;
+}
+.commit-today .ct-result.missed svg {
+  background: #ff9985;
+}
+.ct-card .MuiButton-root {
+  font-size: 15px;
+  min-height: 44px;
+  padding: 8px 13px;
+  border-radius: 11px;
+}
+.ct-card .MuiButton-outlined {
+  margin-top: 13px;
+  border-color: #83994d;
+}
+.ct-week .ct-line > small {
+  font-size: 17px;
+}
+.ct-bars {
+  display: flex;
+  gap: 5px;
+  margin: 9px 0 6px 42px;
+}
+.ct-bars i {
+  flex: 1;
+  height: 7px;
+  background: #53574e;
+  border-radius: 8px;
+}
+.ct-bars .filled {
+  background: var(--lime);
+}
+.ct-week > small {
+  display: block;
+  margin-left: 42px;
+}
+.ct-actions {
+  margin-top: 15px;
+}
+.ct-actions > * {
+  flex: 1;
+}
+.ct-actions .MuiButton-text {
+  color: #f6f6ef;
+}
+.commit-today button.ct-note {
+  border-top: 1px solid #41453c;
+  width: 100%;
+  padding: 13px 0 0;
+  margin-top: 14px;
+  font-size: 14px;
+  line-height: 1.35;
+  color: #dadcd7;
+}
+.ct-note span {
+  background: #494b46;
+  border-radius: 50%;
+  width: 29px;
+  height: 29px;
+  display: grid;
+  place-items: center;
+  flex: none;
+}
+.ct-streak {
+  color: #d8f878;
+  justify-content: center;
+}
+.progress-home .ct-friends {
+  display: flex;
+  margin: 12px auto;
+}
+@media (max-width: 650px) {
+  .mode-picker {
+    grid-template-columns: 1fr;
+  }
+  .progress-home header {
+    height: 67px;
+  }
+  .progress-home .avatar {
+    min-height: 36px;
+    min-width: 36px;
+    height: 36px;
+    width: 36px;
+  }
+  .progress-home .header-actions .notification-bell svg {
+    height: 24px;
+    width: 24px;
+  }
+  .progress-home .commit-today {
+    margin-inline: -5px;
+  }
+  .ct-date,
+  .commit-today h1 {
+    padding-left: 4px;
+  }
+}
+@media (max-width: 360px) {
+  .ct-hero-line svg {
+    width: 40px;
+  }
+  .ct-actions {
+    gap: 2px;
+  }
+  .ct-card .MuiButton-root {
+    font-size: 14px;
+    padding-inline: 6px;
+  }
+  .ct-hero-line span span {
+    font-size: 14px;
+  }
+  .ct-week > small {
+    font-size: 13px;
+  }
+}
+@media (min-width: 860px) {
+  .ct-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 28px;
+  }
+  .ct-grid > div:nth-child(2) > .ct-heading:first-child {
+    margin-top: 0;
+  }
+  .ct-grid:not(:has(> div:nth-child(2) > *)) {
+    grid-template-columns: minmax(0, 660px);
+  }
+  .ct-card,
+  .ct-hero {
+    max-width: 100%;
+  }
+  .commit-today .ct-card,
+  .commit-today button.ct-card {
+    padding: 20px;
+  }
+  .progress-home .ct-friends {
+    margin-left: 0;
+  }
+}
+.ct-week .ct-line>svg.lucide-dumbbell{transform:rotate(-45deg)}
+@media(max-width:650px) and (max-height:920px){
+  .progress-home header{height:58px}
+  .progress-home main{padding-top:0}
+  .progress-home .commit-today h1{font-size:28px;margin:0 0 12px}
+  .commit-today .ct-date{margin:0 0 3px;font-size:12px}
+  .commit-today button.ct-hero{padding:13px 16px 14px}
+  .ct-hero-line strong{font-size:27px;margin-bottom:1px}
+  .ct-hero-line span span{font-size:15px}
+  .ct-days{padding-top:9px;margin-top:10px}
+  .ct-days>span{font-size:12px;gap:5px}
+  .ct-days i{height:19px;width:19px}
+  .ct-days [aria-current=date] i{outline-offset:2px}
+  .ct-heading{margin:16px 4px 8px}
+  .ct-heading h2{font-size:22px}
+  .commit-today .ct-card,.commit-today button.ct-card{padding:12px 15px;margin-bottom:8px}
+  .ct-card .MuiButton-root{min-height:41px;padding-block:6px}
+  .ct-line b{font-size:17px}
+  .ct-line span small{font-size:14px;margin-top:1px}
+  .ct-card .MuiButton-outlined{margin-top:10px}
+  .commit-today .ct-result.ct-line{padding-block:11px}
+  .ct-week button.ct-line{min-height:28px}
+  .ct-bars{margin-top:6px}
+  .ct-week>small{font-size:14px}
+  .ct-actions{margin-top:11px}
+  .commit-today button.ct-note{padding-top:9px;margin-top:10px}
+  .ct-note span{width:26px;height:26px}
+}

@@ -1,0 +1,333 @@
+import { createRequire } from "node:module";
+const { chromium } = createRequire(import.meta.url)("playwright-core");
+import { preview, loadEnv } from "vite";
+import {
+  fresh,
+  applyCommand,
+  progress,
+  decide,
+  cheer,
+  receivedCheers,
+} from "../../supabase/functions/_shared/beta.ts";
+import { wallTime, getWallet, releaseOccurrence } from "../../src/engine.ts";
+import assert from "node:assert/strict";
+
+const project = new URL(
+  loadEnv("beta", process.cwd()).VITE_SUPABASE_URL,
+).hostname.split(".")[0];
+const server = await preview({
+  preview: { host: "127.0.0.1", port: 5259, strictPort: true },
+});
+const browser = await chromium.launch({ channel: "chrome" });
+const now = wallTime("2026-12-30", "11:00", "Asia/Jerusalem");
+try {
+  for (const width of [390, 320, 1280]) {
+    const start = wallTime("2026-12-28", "11:00", "Asia/Jerusalem"),
+      peer = { name: "Nir Example", id: "peer" };
+    let state = fresh(start);
+    const create = (title, at, opts = {}) => {
+      state = applyCommand(
+        state,
+        {
+          type: "create",
+          ink: [[1, 2, 30, 10, 45, 9]],
+          id: crypto.randomUUID(),
+          draft: {
+            title,
+            frequency: "Flexible weekly",
+            days: [0],
+            weeklyTarget: 4,
+            date: "2026-12-30",
+            time: "23:00",
+            endDate: null,
+            stake: 0,
+            mode: "commitment",
+            verification: "Friend",
+            strictness: "Strict",
+            friend: "Nir",
+            evidence: "Photo evidence",
+            proof: "Visit gym",
+            ...opts,
+          },
+        },
+        at,
+        peer.name,
+      );
+      state.goals.at(-1).reviewerIds = [peer.id];
+    };
+    create("Gym", start);
+    for (const at of [start, now, now]) {
+      let id = crypto.randomUUID();
+      state = applyCommand(
+        state,
+        {
+          type: "proof",
+          id,
+          occurrence: state.occurrences.find((o) => o.status === "active").id,
+          photo: {
+            id: crypto.randomUUID(),
+            size: 123,
+            type: "image/jpeg",
+            name: "proof.jpg",
+          },
+          text: "",
+        },
+        at,
+        peer.name,
+      );
+      state = decide(
+        state,
+        {
+          type: "review",
+          kind: "proof",
+          id,
+          verdict: "accepted",
+          feedback: "Great!",
+        },
+        at,
+        peer,
+        null,
+      );
+    }
+    create("Read 20 pages", now, {
+      frequency: "Daily",
+      proof: "Photo of book",
+    });
+    create("Meditate for 10 min", now, {
+      frequency: "Daily",
+      verification: "Self",
+      evidence: "Self verification",
+      proof: "Confirm meditation",
+    });
+    state = releaseOccurrence(state, state.occurrences.at(-1).id, now);
+    const seed = structuredClone(state);
+    let syncFails = false,
+      writes = 0;
+    let other = structuredClone(state);
+    const sender = { id: "demo", friends: ["peer"], snapshot: state };
+    const receiver = { id: "peer", friends: ["demo"], snapshot: other };
+    const page = await browser.newPage({ viewport: { width, height: 844 } });
+    page.setDefaultTimeout(5000);
+    page.on("pageerror", (e) => console.log("error", e.message));
+    await page.route("https://**/*", async (route) => {
+      const u = new URL(route.request().url());
+      if (u.pathname.endsWith("/commit")) {
+        const body = route.request().postDataJSON();
+        if (body.type === "sync" && syncFails) return route.abort();
+        if (body.type !== "sync") writes++;
+        if (body.type === "cheer")
+          state = cheer({ ...sender, snapshot: state }, [receiver], body, now);
+        if (body.type === "photo")
+          return route.fulfill({
+            json: { url: "http://127.0.0.1:5259/commit-192.png" },
+          });
+        if (body.type === "action")
+          state = applyCommand(state, body.command, now, peer.name);
+        return route.fulfill({
+          json: {
+            state,
+            version: String(state.revision),
+            name: "Robin",
+            vapid: "AQID",
+            partner: "Casey",
+            friends: [
+              {
+                name: "Casey",
+                id: "peer",
+                streak: { current: 1, best: 1 },
+                goals: progress(other, "me", null),
+                cheers: receivedCheers(other, "demo", state, now),
+              },
+            ],
+            alerts: [
+              {
+                key: "plan-morning:2026-12-30",
+                message: "Time to plan",
+                created: new Date(now).toISOString(),
+                read_at: null,
+              },
+              {
+                key: "friend:peer",
+                message: "Joined",
+                created: new Date(now).toISOString(),
+                read_at: null,
+              },
+            ],
+            inbox: [],
+          },
+        });
+      }
+      const p = u.pathname;
+      if (p.endsWith("/token"))
+        return route.fulfill({
+          json: {
+            access_token: "test",
+            refresh_token: "mock",
+            expires_in: 3600,
+            user: { id: "demo" },
+            token_type: "bearer",
+          },
+        });
+      return route.abort();
+    });
+    await page.addInitScript((project) => {
+      sessionStorage.setItem("commit-push-later", "yes");
+      localStorage.setItem(
+        "sb-" + project + "-auth-token",
+        JSON.stringify({
+          access_token: "demo",
+          refresh_token: "demo",
+          expires_at: Math.floor(Date.now() / 1000) + 3600,
+          user: { id: "demo" },
+        }),
+      );
+    }, project);
+    const click = (name) =>
+      page.getByRole("button", { name, exact: true }).click();
+    const base = "http://127.0.0.1:5259/";
+    const fits = async () =>
+      assert(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth <= innerWidth,
+        ),
+      );
+    await page.goto(base);
+    await page.getByText("2-day streak", { exact: true }).waitFor();
+    await page.evaluate(() => document.fonts.ready);
+    await fits();
+    await page.screenshot({ path: "work/commitment-" + width + ".png" });
+    assert.equal(await page.locator(".ct-days .done").count(), 2);
+    assert.equal(await page.locator(".ct-bars .filled").count(), 3);
+    assert(!/₪|wallet|stake/i.test(await page.locator("body").innerText()));
+    await page.getByText("Up next · Your next deadline").waitFor();
+    await page.context().setOffline(true);
+    await page.getByText(/Offline · Changes/).waitFor();
+    assert(
+      await page
+        .locator(".ct-card")
+        .first()
+        .getByText("Submit proof")
+        .isDisabled(),
+    );
+    syncFails = true;
+    await page.context().setOffline(false);
+    await page.getByText("Retry sync").waitFor();
+    syncFails = false;
+    await click("Retry sync");
+    await page.locator(".sync-warning").waitFor({ state: "detached" });
+    assert.equal(writes, 0);
+    await page.evaluate(
+      () => (location.hash = "alert/plan-morning:2026-12-30"),
+    );
+    await page
+      .locator(".sheet-inner")
+      .getByText("Up next · Read 20 pages")
+      .waitFor();
+    await page.locator(".sheet-inner").getByText("Submit proof").click();
+    await page.getByRole("dialog").waitFor();
+    await page.keyboard.press("Escape");
+    await page.evaluate(() => (location.hash = "reviews"));
+    await page.locator(".send-cheer").first().click();
+    await page.getByText("Cheered", { exact: true }).waitFor();
+    assert.equal(state.cheers.length, 1);
+    await fits();
+    const win = progress(state, "peer", null)[0];
+    other = cheer(
+      receiver,
+      [{ ...sender, snapshot: state }],
+      { recipient: "demo", goal: win.id, win: win.last },
+      now,
+    );
+    await page.goto(base + "#today");
+    await page.reload();
+    await page.getByText(/Casey cheered you on for Gym/).click();
+    await page.getByText("Cheers received · 1").waitFor();
+    await fits();
+    await page.evaluate(() => (location.hash = "today"));
+    await click("Not today");
+    await click("Undo");
+    await click("Plan for today");
+    await page.locator(".ct-week").getByText("Submit proof").waitFor();
+    await page.locator(".ct-note").click();
+    await page.getByText("Proof approved!").waitFor();
+    assert(
+      !/₪|protected/i.test(await page.locator(".sheet-inner").innerText()),
+    );
+    await click("Awesome!");
+    await page.locator(".ct-card").first().getByText("Submit proof").click();
+    await page.getByRole("dialog").waitFor();
+    assert(
+      !/₪|reserved|stake/i.test(await page.getByRole("dialog").innerText()),
+    );
+    await page.keyboard.press("Escape");
+    await page.evaluate(() => (location.hash = "insights"));
+    await page.getByText("Progress adds up.").waitFor();
+    await page.getByText(/All-time badges/).click();
+    await page.getByText("First step", { exact: true }).waitFor();
+    assert.equal(await page.locator(".badge-grid .earned").count(), 1);
+    await fits();
+    await page.screenshot({ path: "work/badges-" + width + ".png" });
+    assert(
+      !/₪|wallet|financial history/i.test(
+        await page.locator("body").innerText(),
+      ),
+    );
+    state = fresh(now);
+    await page.goto(base + "#today");
+    await page.reload();
+    await page.getByText("Create your first goal").click();
+    await click("Gym 3 times a week");
+    assert.equal(await page.locator("#commitment-title").inputValue(), "Gym");
+    assert.equal(
+      await page
+        .getByRole("button", { name: "Flexible weekly", exact: true })
+        .getAttribute("aria-pressed"),
+      "true",
+    );
+    await page.locator("#commitment-title").fill("Morning run");
+    assert.equal(
+      await page
+        .locator(".mode-picker button")
+        .first()
+        .getAttribute("aria-pressed"),
+      "true",
+    );
+    await page.locator(".mode-picker button").last().click();
+    await page.getByText("₪25", { exact: true }).waitFor();
+    await page.locator(".mode-picker button").first().click();
+    await fits();
+    await click("Review & sign");
+    const signature = page.locator('svg[aria-label="Draw your signature"]');
+    await signature.scrollIntoViewIfNeeded();
+    await page.waitForTimeout(300);
+    const rect = await signature.boundingBox();
+    await page.mouse.move(rect.x + 15, rect.y + 18);
+    await page.mouse.down();
+    await page.mouse.move(rect.x + 115, rect.y + 44, { steps: 9 });
+    await page.mouse.up();
+    await click("Create commitment");
+    await page.getByText("Commitment signed.", { exact: false }).waitFor();
+    assert.equal(state.goals[0].stake, 0);
+    assert.equal(state.ledger.length, 1);
+    state = seed;
+    create("Staked jog", now, { frequency: "Daily", mode: "stake", stake: 15 });
+    await page.goto(base + "#today");
+    await page.reload();
+    await page.locator(".wallet-pill").waitFor();
+    await page.locator(".focus-step").getByText("Add proof").click();
+    await page.getByRole("dialog").waitFor();
+    await page.keyboard.press("Escape");
+    await page.getByText(/Weekly challenge/).waitFor();
+    assert.equal(getWallet(state).reserved, 15);
+    assert.equal(await page.getByText("₪0", { exact: true }).count(), 0);
+    await fits();
+    console.log(
+      width,
+      "reconnect, cheers, milestones, template, next step, optional planning, decision, proof, insights, signed creation and mixed wallet passed",
+    );
+    await page.close();
+  }
+} finally {
+  await browser.close();
+  server.httpServer.close();
+}

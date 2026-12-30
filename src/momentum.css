@@ -1,0 +1,126 @@
+.moment-row,
+.badge-grid article,
+.sync-warning {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  overflow-wrap: anywhere;
+}
+.moment-row,
+.cheer-list,
+.milestones,
+.sync-warning {
+  background: #20231e;
+  color: #f6f8f0;
+  border-radius: 16px;
+  padding: 14px 16px;
+  margin: 12px 0;
+  text-decoration: none;
+  font-size: 14px;
+  line-height: 1.45;
+}
+.moment-row > svg,
+.badge-grid .earned,
+.cheer-list svg,
+.moment-row strong,
+.milestones summary,
+.cheer-list summary {
+  color: #d8f878;
+}
+.moment-row > svg,
+.badge-grid svg {
+  flex-shrink: 0;
+}
+.moment-row > span,
+.sync-warning span {
+  flex: 1;
+  min-width: 0;
+}
+.moment-row small,
+.badge-grid small,
+.milestones > small,
+.milestones > p,
+.starter small {
+  display: block;
+  font-size: 13px;
+  color: #bac3b3;
+  line-height: 1.45;
+}
+.focus-step {
+  background: #1c2218;
+  border: 1px solid #414f30;
+  padding: 9px 12px;
+}
+.focus-step .MuiButton-root {
+  padding: 6px;
+  min-height: 42px;
+  font-size: 14px;
+}
+.milestones .moment-row {
+  padding: 0;
+  margin: 0 0 10px;
+}
+.milestones progress {
+  display: block;
+  width: 100%;
+  accent-color: #d8f878;
+  height: 9px;
+}
+.milestones summary,
+.cheer-list summary {
+  cursor: pointer;
+  font-weight: 650;
+  padding: 10px 0;
+}
+.badge-grid {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr));
+  margin: 8px 0 14px;
+}
+.badge-grid article {
+  padding: 12px;
+  background: #161914;
+  border-radius: 12px;
+}
+.cheer-list p {
+  overflow-wrap: anywhere;
+}
+.friends .send-cheer.MuiButton-root {
+  display: flex;
+  color: #d8f878;
+  min-height: 44px;
+}
+.friends .send-cheer.Mui-disabled {
+  color: #aab59f;
+}
+.starter {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-bottom: 18px;
+}
+.starter small {
+  width: 100%;
+}
+.starter .MuiButton-root {
+  min-height: 44px;
+  font-size: 13px;
+  padding: 6px 12px;
+}
+.sync-warning {
+  margin: 8px auto;
+  width: min(94%, 1152px);
+  border: 1px solid #736644;
+  color: #ffe3a9;
+}
+.focus-cue {
+  color: #d8f878;
+  font-size: 12px;
+  font-weight: 650;
+  margin-bottom: 8px;
+}
+.cheer-list {
+  max-height: 240px;
+  overflow: auto;
+}

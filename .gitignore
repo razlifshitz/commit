@@ -1,0 +1,21 @@
+node_modules/
+dist/
+*.tsbuildinfo
+
+work/
+.env*
+!.env.example
+.vercel/
+supabase/.temp/
+supabase/.branches/
+
+# Local previews, planning material and machine-specific credentials
+outputs/
+design-reference/
+OVERNIGHT-PROMPT.md
+.DS_Store
+*.log
+*.pem
+*.key
+*.p12
+.npmrc

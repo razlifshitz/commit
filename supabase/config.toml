@@ -1,0 +1,4 @@
+project_id = "commit-friends"
+[functions.commit]
+# Validate Google user JWTs through Auth.getUser, or a separate scheduled job secret.
+verify_jwt = false
