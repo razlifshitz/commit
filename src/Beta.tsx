@@ -1,3 +1,5 @@
+import {ReviewActions} from "./ReviewActions";
+import {Snackbar} from "@mui/material";
 import {
   appleMobile,
   channelName,
@@ -507,7 +509,7 @@ function SignedApp({
       </main>
     );
   return (
-    <Account.Provider value={{ data, send, busy: busy || offline, markRead }}>
+    <Account.Provider key={user} value={{ data, send, busy: busy || offline, markRead }}>
       {(offline || syncError) && (
         <div className="sync-warning" role="status">
           <span>
@@ -535,6 +537,7 @@ function SignedApp({
 export function Partner() {
   const { data, busy, send } = useAccount()!;
   const [note, setNote] = useState("");
+  useEffect(()=>setNote(""),[data.invite]);
   const link = location.origin + "/?invite=" + data.invite;
   return (
     <section className="panel profile-panel">
@@ -600,9 +603,9 @@ export function PartnerReviews({
 }: {
   initialOwner?: string;
 }) {
-  const { data, send, busy } = useAccount()!;
-  const [notes, setNotes] = useState<Record<string, string>>({}),
-    [history, setHistory] = useState(false);
+  const {data}=useAccount()!
+  const [receipt,setReceipt]=useState("")
+  const [history,setHistory]=useState(false)
   const [owner, choose] = useState(initialOwner);
   const items = data.inbox.filter(
     (r) =>
@@ -616,7 +619,7 @@ export function PartnerReviews({
     });
   return (
     <>
-      <Friends data={data} owner={owner} choose={choose} />
+      <Friends data={data} owner={owner} choose={choose}>
       {!data.partner ? (
         <Partner />
       ) : (
@@ -634,22 +637,6 @@ export function PartnerReviews({
           )}
           <div className="review-grid">
             {items.map((r) => {
-              const decide = (yes: boolean) =>
-                send({
-                  type: "action",
-                  command: {
-                    type: "review",
-                    ownerId: r.ownerId,
-                    kind: r.kind === "proof" ? "proof" : "exception",
-                    id: r.id,
-                    verdict: yes
-                      ? r.kind === "proof"
-                        ? "accepted"
-                        : "approved"
-                      : "rejected",
-                    feedback: notes[r.ownerId + r.kind + r.id] || "",
-                  },
-                });
               return (
                 <article
                   className="panel review-card"
@@ -660,7 +647,7 @@ export function PartnerReviews({
                   </span>
                   <h2>{r.title}</h2>
                   <p>
-                    {r.stake > 0 && stakeMoney(r.stake) + " · "}Due{" "}
+                    {r.status!=="pending"&&r.stake > 0 && stakeMoney(r.stake) + " · "}Due{" "}
                     {date(r.deadline)}
                   </p>
                   <p>Submitted {date(r.submittedAt)}</p>
@@ -675,47 +662,15 @@ export function PartnerReviews({
                     />
                   )}
                   {r.feedback && <p>{r.feedback}</p>}
-                  {r.status === "pending" && (
-                    <>
-                      <TextField
-                        fullWidth
-                        multiline
-                        label="Feedback (optional)"
-                        value={notes[r.ownerId + r.kind + r.id] || ""}
-                        onChange={(e) =>
-                          setNotes({
-                            ...notes,
-                            [r.ownerId + r.kind + r.id]: e.target.value,
-                          })
-                        }
-                      />
-                      <div className="feedback-options">
-                        <Button
-                          disabled={
-                            busy ||
-                            (!!r.newDueAt && r.newDueAt <= data.state.lastNow)
-                          }
-                          variant="contained"
-                          onClick={() => decide(true)}
-                        >
-                          Approve {r.kind}
-                        </Button>
-                        <Button
-                          disabled={busy}
-                          color="error"
-                          onClick={() => decide(false)}
-                        >
-                          Reject
-                        </Button>
-                      </div>
-                    </>
-                  )}
+                  {r.status==="pending" && <ReviewActions item={r} done={setReceipt}/>}
                 </article>
               );
             })}
           </div>
         </>
       )}
+      </Friends>
+      <Snackbar anchorOrigin={{vertical:"top",horizontal:"center"}} open={!!receipt} message={receipt} onClose={()=>setReceipt("")} autoHideDuration={5000}/>
     </>
   );
 }

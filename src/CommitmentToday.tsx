@@ -1,7 +1,16 @@
 import { focus } from "./progressCoach";
 import { Challenge, Cheers } from "./Momentum";
 import { Button } from "@mui/material";
-import { Camera, Check, Clock, Flame, Plus, X, Users } from "lucide-react";
+import {
+  FileText,
+  Camera,
+  Check,
+  Clock,
+  Flame,
+  Plus,
+  X,
+  Users,
+} from "lucide-react";
 import {
   addDays,
   completionTime,
@@ -55,17 +64,15 @@ export function CommitmentToday({
       o.status === "completed" &&
       date(credit(o)) === today &&
       byId.has(o.goalId) &&
-      byId.get(o.goalId)?.frequency !== "Flexible weekly",
+      (byId.get(o.goalId)?.frequency !== "Flexible weekly" ||
+        date(o.dueAt) === today),
   );
-  const due = goals.filter(
-    (g) => g.frequency !== "Flexible weekly" && g.status === "active",
-  );
+  const due = goals.filter((g) => g.status === "active");
   const missed = s.occurrences.filter(
     (o) =>
       o.status === "missed" &&
       date(o.resolvedAt ?? o.dueAt) === today &&
-      byId.has(o.goalId) &&
-      byId.get(o.goalId)?.frequency !== "Flexible weekly",
+      byId.has(o.goalId),
   );
   const weekly = goals.filter(
     (g) =>
@@ -81,7 +88,17 @@ export function CommitmentToday({
     (g) => g.status === "upcoming" && !weekly.includes(g),
   );
   const showed = stats.week.at(-1)!.completed > 0;
-  const count = due.length + completed.length + missed.length;
+  const dueSlots = (g: GoalView) =>
+    s.occurrences.filter(
+      (o) =>
+        o.goalId === g.id && o.status === "active" && date(o.dueAt) <= today,
+    ).length;
+  const count =
+    due.reduce((n, g) => n + dueSlots(g), 0) + completed.length + missed.length;
+  const waiting = s.evidence.find(
+    (e) => e.status === "pending" && date(e.submittedAt) === today,
+  );
+
   const submit = (g: GoalView) => {
     const self = g.verification === "Self";
     return (
@@ -90,9 +107,21 @@ export function CommitmentToday({
         fullWidth
         disabled={disabled}
         onClick={() => complete(g)}
-        startIcon={self ? <Check /> : <Camera />}
+        startIcon={
+          self ? (
+            <Check />
+          ) : g.goal.evidence === "Written evidence" ? (
+            <FileText />
+          ) : (
+            <Camera />
+          )
+        }
       >
-        {self ? "Confirm completion" : "Submit proof"}
+        {self
+          ? "Confirm completion"
+          : g.goal.evidence === "Written evidence"
+            ? "Write proof"
+            : "Add photo"}
       </Button>
     );
   };
@@ -104,7 +133,10 @@ export function CommitmentToday({
       <h1>Keep showing up.</h1>
       <div className="ct-grid">
         <div>
-          <button className="ct-hero" onClick={() => go("insights")}>
+          <button
+            className="ct-hero"
+            onClick={() => go(goals.length ? "insights" : "create")}
+          >
             <span className="ct-hero-line">
               <span>
                 <strong>
@@ -116,7 +148,9 @@ export function CommitmentToday({
                   {showed
                     ? "You showed up today."
                     : stats.week.at(-1)!.pending
-                      ? "Waiting for your review."
+                      ? "Waiting for " +
+                        (waiting?.friend || "a reviewer") +
+                        " to review your proof."
                       : goals.length
                         ? "One completion earns a check."
                         : "Make your first commitment."}
@@ -169,7 +203,8 @@ export function CommitmentToday({
 
           {!!pendingReviews && (
             <Button startIcon={<Users />} onClick={() => go("reviews")}>
-              {pendingReviews} awaiting your review
+              Review {pendingReviews} incoming{" "}
+              {pendingReviews === 1 ? "request" : "requests"}
             </Button>
           )}
           <div className="ct-heading">
@@ -197,7 +232,8 @@ export function CommitmentToday({
                       <small>
                         {pending(g)
                           ? g.engineStatus
-                          : "Due today · " +
+                          : (dueSlots(g) > 1 ? dueSlots(g) + " open · " : "") +
+                            "Due today · " +
                             new Date(g.dueAt!)
                               .toLocaleTimeString("en-US", {
                                 timeZone: zone,
@@ -244,7 +280,11 @@ export function CommitmentToday({
                 </>
               ) : (
                 <span>
-                  {showed ? "You’re all caught up." : "Nothing due today."}
+                  {prompts.some((p) => p.choice === "plan")
+                    ? "Your planned sessions are below."
+                    : showed
+                      ? "You’re all caught up."
+                      : "Nothing due today."}
                 </span>
               )}
             </div>
@@ -293,7 +333,7 @@ export function CommitmentToday({
                     : "";
               return (
                 <article key={g.id} className="ct-card ct-week">
-                  {cue(g)}
+                  {!due.includes(g) && cue(g)}
                   <button className="ct-line" onClick={() => details(g.id)}>
                     <Icon />
                     <span>
@@ -319,10 +359,10 @@ export function CommitmentToday({
                           " left · Due " +
                           deadline}
                   </small>
+                  {prompt && prompt.days > 1 && submit(g)}
                   {prompt &&
-                    (prompt.days === 1 ? (
-                      submit(g)
-                    ) : prompt.choice ? (
+                    prompt.days > 1 &&
+                    (prompt.choice ? (
                       <>
                         <div className="ct-actions">
                           <b>
@@ -337,7 +377,6 @@ export function CommitmentToday({
                             Undo
                           </Button>
                         </div>
-                        {prompt.choice === "plan" && submit(g)}
                       </>
                     ) : (
                       <div className="ct-actions">

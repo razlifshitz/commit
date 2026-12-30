@@ -26,7 +26,12 @@ export function Signature({
 }) {
   const active = useRef<number | null>(null);
   function draw(e: PointerEvent<SVGSVGElement>, start = false) {
-    if (!e.isPrimary || (!start && active.current !== e.pointerId)) return;
+    if (
+      !Array.isArray(ink) ||
+      !e.isPrimary ||
+      (!start && active.current !== e.pointerId)
+    )
+      return;
     const el = e.currentTarget,
       b = el.getBoundingClientRect();
     if (start) {
@@ -53,35 +58,73 @@ export function Signature({
     <div className="signature">
       <div>
         <PenLine size={18} />
-        Your signature<Button onClick={() => setInk([])}>Clear</Button>
+        Your signature
+        <Button
+          onClick={() =>
+            setInk(Array.isArray(ink) ? [] : { method: "typed", name: "" })
+          }
+        >
+          Clear
+        </Button>
       </div>
-      <svg
-        aria-label="Draw your signature"
-        viewBox="0 0 320 120"
-        preserveAspectRatio="none"
-        onPointerDown={(e) => draw(e, true)}
-        onPointerMove={(e) => draw(e)}
-        onLostPointerCapture={() => (active.current = null)}
-        onPointerUp={() => (active.current = null)}
-        onPointerCancel={() => (active.current = null)}
-      >
-        <path d="M16 96H304" stroke="#56604c" strokeDasharray="4 4" />
-        {ink.map((points, i) => (
-          <polyline
-            key={i}
-            points={points.join(" ")}
-            fill="none"
-            stroke="currentColor"
-            strokeLinejoin="round"
-            strokeLinecap="round"
-            strokeWidth={2.4}
-          />
-        ))}
-      </svg>
+      <div className="sign-mode" role="group" aria-label="Signature method">
+        <Button
+          aria-pressed={Array.isArray(ink)}
+          onClick={() => {
+            if (!Array.isArray(ink)) setInk([]);
+          }}
+        >
+          Draw
+        </Button>
+        <Button
+          aria-pressed={!Array.isArray(ink)}
+          onClick={() => {
+            if (Array.isArray(ink)) setInk({ method: "typed", name: "" });
+          }}
+        >
+          Type name
+        </Button>
+      </div>
+      {!Array.isArray(ink) ? (
+        <TextField
+          fullWidth
+          label="Type your name to sign"
+          value={ink.name}
+          onChange={(e) => setInk({ method: "typed", name: e.target.value })}
+          slotProps={{ htmlInput: { maxLength: 100 } }}
+          helperText="Typing your name confirms the same terms as drawing your signature."
+        />
+      ) : (
+        <svg
+          aria-label="Draw your signature"
+          viewBox="0 0 320 120"
+          preserveAspectRatio="none"
+          onPointerDown={(e) => draw(e, true)}
+          onPointerMove={(e) => draw(e)}
+          onLostPointerCapture={() => (active.current = null)}
+          onPointerUp={() => (active.current = null)}
+          onPointerCancel={() => (active.current = null)}
+        >
+          <path d="M16 96H304" stroke="#56604c" strokeDasharray="4 4" />
+          {ink.map((points, i) => (
+            <polyline
+              key={i}
+              points={points.join(" ")}
+              fill="none"
+              stroke="currentColor"
+              strokeLinejoin="round"
+              strokeLinecap="round"
+              strokeWidth={2.4}
+            />
+          ))}
+        </svg>
+      )}
       <small aria-live="polite">
         {signed(ink)
           ? "Signed. Only the time of signing is saved."
-          : "Sign with your finger, stylus or mouse."}
+          : Array.isArray(ink)
+            ? "Sign with your finger, stylus or mouse."
+            : "Your signature must include a letter."}
       </small>
     </div>
   );
@@ -131,19 +174,20 @@ export function Finish({
         <p>
           {
             {
-              end: !request.expectedStake?"No new tasks will open. Existing deadlines and reviews still apply.":
-                "No new tasks will open. " +
-                amount +
-                " stays reserved until open tasks are resolved. Existing deadlines and reviews still apply.",
-              quit: !request.expectedStake?"Open tasks will count as missed and open reviews will close. This cannot be undone.":
-                "You will forfeit " +
-                amount +
-                " immediately. Open reviews will close. This cannot be undone.",
+              end: !request.expectedStake
+                ? "No new tasks will open. Existing deadlines and reviews still apply."
+                : "No new tasks will open. " +
+                  amount +
+                  " stays reserved until open tasks are resolved. Existing deadlines and reviews still apply.",
+              quit: !request.expectedStake
+                ? "Open tasks will count as missed and open reviews will close. This cannot be undone."
+                : "You will forfeit " +
+                  amount +
+                  " immediately. Open reviews will close. This cannot be undone.",
               archive:
                 "Hide this goal from your list. Your history stays saved.",
               restore: "Return this goal to your list without restarting it.",
-              delete:
-                "This goal has no activity. Deleting it is permanent.",
+              delete: "This goal has no activity. Deleting it is permanent.",
             }[type]
           }
         </p>

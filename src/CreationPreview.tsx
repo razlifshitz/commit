@@ -57,6 +57,8 @@ const strictCopy = {
     "No excuses, extensions, or exceptions. Missing a deadline results in forfeiture.",
 };
 export function CreationPreview({
+  drafts,
+  draftKey,
   now,
   timezone,
   available,
@@ -65,6 +67,8 @@ export function CreationPreview({
   enabled,
   saveError,
 }: {
+  drafts: Map<string, Record<string, unknown>>;
+  draftKey: string;
   now: number;
   timezone: string;
   available: number;
@@ -79,9 +83,22 @@ export function CreationPreview({
 }) {
   const account = useAccount()?.data;
   const solo = account && !account.partner;
+  // Unsigned fields live only in this mounted account, never in browser storage.
+  function useField<T>(key: string, initial: T) {
+    const [value, update] = useState<T>(
+      () => (drafts.get(draftKey)?.[key] as T | undefined) ?? initial,
+    );
+    return [
+      value,
+      (next: T) => {
+        drafts.set(draftKey, { ...drafts.get(draftKey), [key]: next });
+        update(next);
+      },
+    ] as const;
+  }
   const saveGuard = useRef(false);
   const [ink, setInk] = useState<Ink>([]);
-  const [proof, setProof] = useState(edit?.proof ?? "");
+  const [proof, setProof] = useField("proof", edit?.proof ?? "");
   const [saving, setSaving] = useState(false),
     [formError, setFormError] = useState("");
   const today = localDate(now, timezone);
@@ -95,33 +112,39 @@ export function CreationPreview({
             : f.name,
       }))
     : ["Alex", "Sam"].map((name) => ({ id: name, name, label: name }));
-  const [title, setTitle] = useState(edit?.title ?? ""),
-    [kind, setKind] = useState("Recurring"),
-    [schedule, setSchedule] = useState<string>(
+  const [title, setTitle] = useField("title", edit?.title ?? ""),
+    [kind, setKind] = useField("kind", "Recurring"),
+    [schedule, setSchedule] = useField<string>(
+      "schedule",
       edit?.frequency ?? ("Specific days" as string),
     ),
-    [chosen, setChosen] = useState(edit?.days ?? [0, 2, 4]),
-    [target, setTarget] = useState(edit?.weeklyTarget ?? 3),
-    [staked, setStaked] = useState(!!edit?.stake),
-    [stake, setStake] = useState(String(edit?.stake || 25)),
-    [duration, setDuration] = useState(
+    [chosen, setChosen] = useField("chosen", edit?.days ?? [0, 2, 4]),
+    [target, setTarget] = useField("target", edit?.weeklyTarget ?? 3),
+    [staked, setStaked] = useField("staked", !!edit?.stake),
+    [stake, setStake] = useField("stake", String(edit?.stake || 25)),
+    [duration, setDuration] = useField(
+      "duration",
       edit?.endDate ? "Fixed end date" : "Indefinite",
     ),
-    [end, setEnd] = useState(edit?.endDate ?? addDays(today, 30)),
-    [date, setDate] = useState(today),
-    [time, setTime] = useState(edit?.time ?? "20:00"),
-    [evidence, setEvidence] = useState(
+    [end, setEnd] = useField("end", edit?.endDate ?? addDays(today, 30)),
+    [date, setDate] = useField("date", today),
+    [time, setTime] = useField("time", edit?.time ?? "20:00"),
+    [evidence, setEvidence] = useField(
+      "evidence",
       (edit?.evidence as string) ||
         (solo ? "Self verification" : "Photo evidence"),
     ),
-    [verifier, setVerifier] = useState(
+    [verifier, setVerifier] = useField(
+      "verifier",
       (edit?.verification as string) ||
         (account ? (solo ? "Self" : "Friend") : "Simulated AI"),
     ),
-    [strict, setStrict] = useState<"Flexible" | "Balanced" | "Strict">(
+    [strict, setStrict] = useField<"Flexible" | "Balanced" | "Strict">(
+      "strict",
       edit?.strictness || (solo ? "Strict" : "Balanced"),
     ),
-    [reviewers, setReviewers] = useState<string[]>(
+    [reviewers, setReviewers] = useField<string[]>(
+      "reviewers",
       edit?.reviewerIds?.length
         ? edit.reviewerIds
         : [
@@ -246,7 +269,7 @@ export function CreationPreview({
         {account ? "Saved to your account." : "Saved on this device."}
       </p>
       <div className="field-section">
-        {!edit && !title && (
+        {!edit && (
           <div className="starter">
             <small>Quick start · edit before signing</small>
             {["Read 10 pages", "Walk for 15 minutes", "Gym 3 times a week"].map(
@@ -478,6 +501,10 @@ export function CreationPreview({
       </div>
       <fieldset className="evidence-options">
         <legend>How will you prove it?</legend>
+        <p className="muted">
+          Photo or written proof needs a reviewer. Choosing self verification
+          makes you the reviewer.
+        </p>
         {[
           { name: "Photo evidence", icon: Camera },
           { name: "Written evidence", icon: FileText },
@@ -500,19 +527,12 @@ export function CreationPreview({
           </label>
         ))}
       </fieldset>
-      <TextField
-        fullWidth
-        multiline
-        minRows={2}
-        label="Proof requirements"
-        value={proof}
-        onChange={(e) => setProof(e.target.value)}
-        helperText="Describe what counts as completion. Leave blank to use the default for your evidence type."
-        slotProps={{ htmlInput: { maxLength: 2000 } }}
-      />
       <div className="accountability">
-        <h3>Accountability rules</h3>
-        <p className="muted">Decide how you’ll be held accountable.</p>
+        <h2>Accountability rules</h2>
+        <p className="muted">
+          Switching from self verification to a reviewer selects photo proof.
+          You can choose written proof above.
+        </p>
         <div className="creation-two">
           <TextField
             select
@@ -550,6 +570,16 @@ export function CreationPreview({
             ))}
           </TextField>
         </div>
+        <TextField
+          fullWidth
+          multiline
+          minRows={2}
+          label="Proof requirements"
+          value={proof}
+          onChange={(e) => setProof(e.target.value)}
+          helperText="Describe what counts as completion. Leave blank to use the default for your evidence type."
+          slotProps={{ htmlInput: { maxLength: 2000 } }}
+        />
         <p className="rule-copy">
           <ShieldCheck size={18} />
           {!staked && strict === "Strict"
@@ -700,6 +730,9 @@ export function CreationPreview({
           )}
           <p>
             {evidence} · {verifier === "Friend" ? friend : verifier} · {strict}
+          </p>
+          <p className="proof-rule">
+            <b>What counts</b> · {draft.proof}
           </p>
           {validation && <p className="form-error">{validation}</p>}
           {formError && (

@@ -19,9 +19,10 @@ const server = await preview({
   preview: { host: "127.0.0.1", port: 5259, strictPort: true },
 });
 const browser = await chromium.launch({ channel: "chrome" });
-const now = wallTime("2026-12-30", "11:00", "Asia/Jerusalem");
+
 try {
   for (const width of [390, 320, 1280]) {
+    let now = wallTime("2026-12-30", "11:00", "Asia/Jerusalem");
     const start = wallTime("2026-12-28", "11:00", "Asia/Jerusalem"),
       peer = { name: "Nir Example", id: "peer" };
     let state = fresh(start);
@@ -101,6 +102,22 @@ try {
     });
     state = releaseOccurrence(state, state.occurrences.at(-1).id, now);
     const seed = structuredClone(state);
+    const request = {
+      ownerId: "peer",
+      ownerName: "Casey",
+      kind: "proof",
+      title: "Afternoon walk",
+      status: "pending",
+      id: crypto.randomUUID(),
+      stake: 15,
+      proof: "Walk around the block",
+      text: "Walk complete",
+      deadline: now - 1000,
+      submittedAt: now - 2000,
+      remainingReviewers: 1,
+    };
+    let failDecision = true,
+      decisions = 0;
     let syncFails = false,
       writes = 0;
     let other = structuredClone(state);
@@ -121,7 +138,14 @@ try {
           return route.fulfill({
             json: { url: "http://127.0.0.1:5259/commit-192.png" },
           });
-        if (body.type === "action")
+        if (body.command?.type === "review") {
+          decisions++;
+          if (failDecision) return route.abort();
+          assert.equal(body.command.expectedRemaining, 1);
+          assert.equal(body.command.beforeDeadline, false);
+          assert.equal(body.command.feedback, "Please include distance");
+          request.status = "rejected";
+        } else if (body.type === "action")
           state = applyCommand(state, body.command, now, peer.name);
         return route.fulfill({
           json: {
@@ -153,7 +177,7 @@ try {
                 read_at: null,
               },
             ],
-            inbox: [],
+            inbox: [request],
           },
         });
       }
@@ -206,7 +230,7 @@ try {
       await page
         .locator(".ct-card")
         .first()
-        .getByText("Submit proof")
+        .getByText("Add photo")
         .isDisabled(),
     );
     syncFails = true;
@@ -223,10 +247,29 @@ try {
       .locator(".sheet-inner")
       .getByText("Up next · Read 20 pages")
       .waitFor();
-    await page.locator(".sheet-inner").getByText("Submit proof").click();
+    await page.locator(".sheet-inner").getByText("Add photo").click();
     await page.getByRole("dialog").waitFor();
     await page.keyboard.press("Escape");
     await page.evaluate(() => (location.hash = "reviews"));
+    await page
+      .getByLabel("Feedback (optional)")
+      .fill("Please include distance");
+    await click("Reject");
+    await page.getByText(/forfeits/).waitFor();
+    await click("Cancel");
+    assert.equal(decisions, 0);
+    await click("Reject");
+    await click("Confirm rejection");
+    await page.getByText(/Decision unconfirmed/).waitFor();
+    assert.equal(
+      await page.getByLabel("Feedback (optional)").inputValue(),
+      "Please include distance",
+    );
+    failDecision = false;
+    await click("Refresh request");
+    await click("Reject");
+    await click("Confirm rejection");
+    await page.getByText("Rejected · Casey · Afternoon walk").waitFor();
     await page.locator(".send-cheer").first().click();
     await page.getByText("Cheered", { exact: true }).waitFor();
     assert.equal(state.cheers.length, 1);
@@ -247,19 +290,28 @@ try {
     await click("Not today");
     await click("Undo");
     await click("Plan for today");
-    await page.locator(".ct-week").getByText("Submit proof").waitFor();
+    await page.locator(".ct-week").getByText("Add photo").waitFor();
     await page.locator(".ct-note").click();
     await page.getByText("Proof approved!").waitFor();
     assert(
       !/₪|protected/i.test(await page.locator(".sheet-inner").innerText()),
     );
     await click("Awesome!");
-    await page.locator(".ct-card").first().getByText("Submit proof").click();
+    await page.locator(".ct-card").first().getByText("Add photo").click();
     await page.getByRole("dialog").waitFor();
     assert(
       !/₪|reserved|stake/i.test(await page.getByRole("dialog").innerText()),
     );
+    assert(
+      await page.getByRole("button", { name: "Submit evidence" }).isDisabled(),
+    );
+    const note = page.getByLabel("Photo note");
+    await note.fill("Keep this note");
     await page.keyboard.press("Escape");
+    await click("Keep editing");
+    assert.equal(await note.inputValue(), "Keep this note");
+    await click("Close");
+    await click("Discard");
     await page.evaluate(() => (location.hash = "insights"));
     await page.getByText("Progress adds up.").waitFor();
     await page.getByText(/All-time badges/).click();
@@ -275,7 +327,7 @@ try {
     state = fresh(now);
     await page.goto(base + "#today");
     await page.reload();
-    await page.getByText("Create your first goal").click();
+    await page.locator(".ct-hero").click();
     await click("Gym 3 times a week");
     assert.equal(await page.locator("#commitment-title").inputValue(), "Gym");
     assert.equal(
@@ -296,15 +348,39 @@ try {
     await page.getByText("₪25", { exact: true }).waitFor();
     await page.locator(".mode-picker button").first().click();
     await fits();
+    await page
+      .getByLabel("Proof requirements")
+      .fill("Photo of my running shoes");
+    await page.goto(base + "#profile");
+    await page.locator("#commitment-title").waitFor({ state: "detached" });
+    await page.goto(base + "#create");
+    assert.equal(
+      await page.locator("#commitment-title").inputValue(),
+      "Morning run",
+    );
     await click("Review & sign");
-    const signature = page.locator('svg[aria-label="Draw your signature"]');
-    await signature.scrollIntoViewIfNeeded();
-    await page.waitForTimeout(300);
-    const rect = await signature.boundingBox();
-    await page.mouse.move(rect.x + 15, rect.y + 18);
-    await page.mouse.down();
-    await page.mouse.move(rect.x + 115, rect.y + 44, { steps: 9 });
-    await page.mouse.up();
+    await page
+      .locator(".proof-rule")
+      .getByText(/What counts/)
+      .waitFor();
+    assert.match(
+      await page.locator(".proof-rule").innerText(),
+      /Photo of my running shoes/,
+    );
+    if (width === 390) {
+      await click("Type name");
+      await page.getByLabel("Type your name to sign").fill("רז");
+      await fits();
+    } else {
+      const signature = page.locator('svg[aria-label="Draw your signature"]');
+      await signature.scrollIntoViewIfNeeded();
+      await page.waitForTimeout(300);
+      const rect = await signature.boundingBox();
+      await page.mouse.move(rect.x + 15, rect.y + 18);
+      await page.mouse.down();
+      await page.mouse.move(rect.x + 115, rect.y + 44, { steps: 9 });
+      await page.mouse.up();
+    }
     await click("Create commitment");
     await page.getByText("Commitment signed.", { exact: false }).waitFor();
     assert.equal(state.goals[0].stake, 0);
@@ -314,13 +390,103 @@ try {
     await page.goto(base + "#today");
     await page.reload();
     await page.locator(".wallet-pill").waitFor();
-    await page.locator(".focus-step").getByText("Add proof").click();
+    const focusButton = page.locator(".focus-step").getByText("Add photo");
+    assert((await focusButton.boundingBox()).y < 844);
+    await focusButton.click();
     await page.getByRole("dialog").waitFor();
     await page.keyboard.press("Escape");
     await page.getByText(/Weekly challenge/).waitFor();
     assert.equal(getWallet(state).reserved, 15);
+    await page.goto(base + "#wallet");
+    await page.locator(".reservation-row").first().waitFor();
+    assert.equal(await page.locator(".reservation-row").count(), 1);
+    assert.match(
+      await page.locator(".reservation-row").innerText(),
+      /Staked jog/,
+    );
+    await fits();
     assert.equal(await page.getByText("₪0", { exact: true }).count(), 0);
     await fits();
+    // Saturday is the last day of the Sunday-based week.
+    now = wallTime("2027-01-02", "11:00", "Asia/Jerusalem");
+    state = fresh(now);
+    create("Saturday gym", now, { weeklyTarget: 1, date: "2027-01-02" });
+    await page.goto(base + "#today");
+    await page.reload();
+    await page.getByText("0 of 1 done", { exact: true }).waitFor();
+    const daily = page.locator(".ct-card:not(.ct-week)");
+    await daily.getByText("Saturday gym").waitFor();
+    await daily.getByText(/Due today/).waitFor();
+    assert.equal(await page.getByText("Add photo", { exact: true }).count(), 1);
+    assert.equal(await page.getByText(/Nothing due today/).count(), 0);
+    state = applyCommand(
+      state,
+      {
+        type: "proof",
+        id: crypto.randomUUID(),
+        occurrence: state.occurrences[0].id,
+        text: "",
+        photo: {
+          id: crypto.randomUUID(),
+          size: 123,
+          type: "image/jpeg",
+          name: "gym.jpg",
+        },
+      },
+      now,
+      peer.name,
+    );
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await daily.getByText("Pending verification").waitFor();
+    assert.equal(await page.getByText("Add photo", { exact: true }).count(), 0);
+    await fits();
+
+    // A second device completes slot one while this device has an unsent draft.
+    state = fresh(now);
+    create("Journal", now, {
+      weeklyTarget: 2,
+      date: "2027-01-02",
+      evidence: "Written evidence",
+      proof: "Send a note",
+    });
+    await page.reload();
+    await click("Write proof");
+    const dialog = page.getByRole("dialog");
+    const draft = dialog.getByRole("textbox");
+    await draft.fill("My second entry");
+    const picker = dialog.getByRole("combobox");
+    await picker.waitFor();
+    const [first, second] = state.occurrences;
+    const id = crypto.randomUUID();
+    state = applyCommand(
+      state,
+      { type: "proof", id, occurrence: first.id, text: "My first entry" },
+      now,
+      peer.name,
+    );
+    state = decide(
+      state,
+      { type: "review", kind: "proof", id, verdict: "accepted", feedback: "" },
+      now,
+      peer,
+      null,
+    );
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await dialog.getByText(/That deadline closed/).waitFor();
+    const submit = dialog.getByRole("button", { name: "Submit evidence" });
+    assert(await submit.isDisabled());
+    await picker.click();
+    await page.getByRole("option", { name: /Due / }).click();
+    assert.equal(await draft.inputValue(), "My second entry");
+    await submit.click();
+    await dialog.getByText(/Sent to/).waitFor();
+    assert.equal(state.evidence.at(-1).occurrenceId, second.id);
+    assert.equal(state.evidence.at(-1).text, "My second entry");
+    await fits();
+    console.log(
+      width,
+      "Saturday deadline, pending review and explicit draft reassignment passed",
+    );
     console.log(
       width,
       "reconnect, cheers, milestones, template, next step, optional planning, decision, proof, insights, signed creation and mixed wallet passed",

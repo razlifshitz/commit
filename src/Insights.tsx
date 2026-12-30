@@ -60,7 +60,7 @@ export function Insights({state,go,onGoal}:Props & {onGoal:(id:string)=>void}){
   return <div className="ins">
     <div className="intro"><p className="eyebrow">INSIGHTS</p><h1>Progress adds up.</h1>
       <p>{a.start?label(a.start):'All recorded activity'} – {label(a.today)}</p></div>
-    <Challenge state={state} full/>
+
     <div className="ins-period" role="group" aria-label="Time range">
       {([7,30,90,'all'] as const).map(p=><Button key={p} aria-pressed={period===p}
         variant={period===p?'contained':'text'} onClick={()=>{setPeriod(p);setLimit(7)}}>{p==='all'?'All time':days(p)}</Button>)}
@@ -107,5 +107,6 @@ export function Insights({state,go,onGoal}:Props & {onGoal:(id:string)=>void}){
       </div>)}
       {a.days.length>limit&&<Button onClick={()=>setLimit(limit+14)}>Show older days</Button>}
     </section>
+    <Challenge state={state} full/>
   </div>
 }
