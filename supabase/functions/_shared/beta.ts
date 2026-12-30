@@ -71,6 +71,8 @@ export type Command =
   | {
       type: "review";
       ownerId?: string;
+      expectedRemaining?: number;
+      beforeDeadline?: boolean;
       id: string;
       kind: "proof" | "exception";
       verdict: "accepted" | "approved" | "rejected";
@@ -279,6 +281,10 @@ export function decide(
   );
   if (!ids.includes(viewer.id) || row.declined?.includes(viewer.id))
     throw Error("This review is unavailable.");
+  if(c.verdict==="rejected" && (
+    (c.expectedRemaining!==undefined && c.expectedRemaining!==ids.length-(row.declined?.length??0)) ||
+    (c.beforeDeadline!==undefined && c.beforeDeadline!==(s.lastNow<row.deadlineAt))
+  )) throw Error("Review conditions changed. Refresh and check the outcome before deciding.");
   if (
     c.verdict === "rejected" &&
     (row.declined?.length || 0) + 1 < ids.length
@@ -336,6 +342,8 @@ export function inbox(
         id: r.id,
         title: g.title,
         proof: g.proof,
+        reviewBy:"reviewBy" in r ? r.reviewBy : undefined,
+        remainingReviewers: Math.max(1, reviewers(g,legacy).length-(r.declined?.length??0)),
         stake: g.stake,
         submittedAt: r.submittedAt,
         deadline: r.deadlineAt,

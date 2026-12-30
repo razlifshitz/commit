@@ -48,7 +48,7 @@ import {
   X,
   Info,
   Bell,
-  Camera,
+  Camera, FileText,
 } from "lucide-react";
 import "@fontsource/inter/400.css";
 import "@fontsource/inter/500.css";
@@ -81,6 +81,7 @@ import { theme } from "./theme";
 import type { Commitment } from "./data";
 import "./styles.css";
 import "./commitment.css";
+import "./refinements.css";
 import {Challenge,Cheers,NextStep} from "./Momentum";
 import {CommitmentToday} from "./CommitmentToday";
 const nav = [
@@ -100,6 +101,7 @@ function App({ store }: { store: ReturnType<typeof useEngine> }) {
   const connection = useAccount(),
     account = connection?.data;
 
+  const drafts=React.useRef(new Map<string,Record<string,unknown>>())
   const [page, setPage] = useState(location.hash.slice(1) || "today"),
     [selectedId, setSelectedId] = useState<string | null>(null),
     [flow, setFlow] = useState<VerificationFlowSelection | null>(null),
@@ -250,6 +252,7 @@ function App({ store }: { store: ReturnType<typeof useEngine> }) {
       ),
     );
     if (ok) {
+      drafts.current.delete(page);
       setFilter("All");
       go("goals");
       setNotice(
@@ -449,12 +452,9 @@ function App({ store }: { store: ReturnType<typeof useEngine> }) {
         {waiting > 0 && (
           <Button
             className="review-link"
-            onClick={() => {
-              setRole("Owner");
-              go("reviews");
-            }}
+            onClick={() => setFlow({kind:"history",goalId:task.id})}
           >
-            {waiting} awaiting review · Open reviews
+            {waiting} awaiting review · View submission status
           </Button>
         )}
         {task.occurrence?.status === "active" && !locked && (
@@ -466,7 +466,7 @@ function App({ store }: { store: ReturnType<typeof useEngine> }) {
                 task.verification === "Self" ? (
                   <Check size={18} />
                 ) : (
-                  <Camera size={18} />
+                  task.goal.evidence==="Written evidence" ? <FileText size={18}/> : <Camera size={18} />
                 )
               }
               onClick={() =>
@@ -481,7 +481,7 @@ function App({ store }: { store: ReturnType<typeof useEngine> }) {
             >
               {task.verification === "Self"
                 ? "Confirm completion"
-                : "Submit proof"}
+                : task.goal.evidence==="Written evidence" ? "Write proof" : "Add photo"}
             </Button>
             {task.strictness !== "Strict" &&
               task.engineStatus !== "Pending exception" && (
@@ -649,7 +649,6 @@ function App({ store }: { store: ReturnType<typeof useEngine> }) {
                details={id=>{setMenu(false);setSelectedId(id)}}
                complete={startTask}/>
               {account&&<Notifications compact/>}
-              <Button className="ct-friends" onClick={()=>go("reviews")}>Friends & reviews</Button>
               </>
             ) : page === "today" || routedKey ? (
               <>
@@ -658,9 +657,11 @@ function App({ store }: { store: ReturnType<typeof useEngine> }) {
                   "Show up for yourself",
                   "Your promises. Your money. Your progress.",
                 )}
-                {account && <Notifications compact />}
+
                 <div className="dashboard-grid">
                   <div className="dashboard-primary">
+                    <Cheers/>
+                    <NextStep state={state} disabled={disabled} complete={startTask} plan={g=>plan(g,"plan")}/>
                     <section className="risk-card">
                       <p className="eyebrow">TOTAL MONEY ON THE LINE</p>
                       <div className="risk-amount">
@@ -681,9 +682,9 @@ function App({ store }: { store: ReturnType<typeof useEngine> }) {
                       </small>
                     </section>
                     {summary}
-                    <Cheers/>
-                    <NextStep state={state} disabled={disabled} complete={startTask} plan={g=>plan(g,"plan")}/>
-                    <Challenge state={state}/>
+                    {account && <Notifications compact />}
+
+
                     {account && !account.partner && (
                       <div className="demo-banner">
                         <Info size={18} />
@@ -887,6 +888,7 @@ function App({ store }: { store: ReturnType<typeof useEngine> }) {
                       </Button>
                     </section>
                     <StreakCard state={state} go={go} />
+                    <Challenge state={state}/>
                   </aside>
                 </div>
                 {!account && <EngineTools state={state} transact={transact} />}
@@ -896,35 +898,18 @@ function App({ store }: { store: ReturnType<typeof useEngine> }) {
                 {intro(
                   "YOUR PROMISES",
                   "Goals",
-                  "Saved goals, current occurrences, and upcoming deadlines.",
+                  "Manage your goals and deadlines.",
                 )}
                 <div className="toolbar">
-                  <div className="filters">
-                    {[
-                      "All",
-                      "Active",
-                      "Completed",
-                      "Upcoming",
-                      "Inactive",
-                      "Excused",
-                      "Archived",
-                    ].map((f) => (
-                      <Button
-                        key={f}
-                        variant={filter === f ? "contained" : "text"}
-                        onClick={() => setFilter(f)}
-                      >
-                        {f}
-                      </Button>
+                  <div className="goal-filters">
+                    {["All","Active","Completed"].map(f=>(
+                      <Button key={f} aria-pressed={filter===f} variant={filter===f?"contained":"text"} onClick={()=>setFilter(f)}>{f}</Button>
                     ))}
+                    <select aria-label="More goal filters" value={["All","Active","Completed"].includes(filter)?"":filter} onChange={e=>setFilter(e.target.value)}>
+                      <option value="" disabled>More</option>
+                      {["Upcoming","Inactive","Excused","Archived"].map(f=><option key={f}>{f}</option>)}
+                    </select>
                   </div>
-                  <Button
-                    variant="outlined"
-                    startIcon={<Plus size={18} />}
-                    onClick={() => go("create")}
-                  >
-                    New goal
-                  </Button>
                 </div>
                 <div className="task-list">
                   {listed.map((t) => (
@@ -946,6 +931,8 @@ function App({ store }: { store: ReturnType<typeof useEngine> }) {
               </>
             ) : page === "create" || edit ? (
               <CreationPreview
+                drafts={drafts.current}
+                draftKey={page}
                 edit={edit}
                 key={page}
                 now={state.lastNow}
@@ -1298,7 +1285,7 @@ function App({ store }: { store: ReturnType<typeof useEngine> }) {
                       setSelectedId(null);
                     }}
                   >
-                    Submit proof
+                    {selected.goal.evidence==="Written evidence" ? "Write proof" : "Add photo"}
                   </Button>
                 )}
               {selected.occurrence?.status==="active"&&selected.occurrence.dueAt>state.lastNow&&selected.strictness!=="Strict"&&!selected.engineStatus.startsWith("Pending")&&<Button fullWidth onClick={()=>{setFlow({kind:"exception",goalId:selected.id,occurrenceId:selected.occurrence!.id});setSelectedId(null)}}>Request an exception</Button>}

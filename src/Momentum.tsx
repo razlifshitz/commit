@@ -77,7 +77,7 @@ export function NextStep({
     <div className="moment-row focus-step">
       <Target size={20} />
       <span>
-        <small>{pick.reason}</small>
+        <small>{pick.reason} · {pick.task.due}</small>
         <b>{pick.task.title}</b>
       </span>
       <Button
@@ -88,7 +88,7 @@ export function NextStep({
           ? "Plan today"
           : pick.task.verification === "Self"
             ? "Check in"
-            : "Add proof"}
+            : pick.task.goal.evidence==="Written evidence" ? "Write proof" : "Add photo"}
       </Button>
     </div>
   );

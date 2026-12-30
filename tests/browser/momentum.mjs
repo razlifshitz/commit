@@ -101,6 +101,22 @@ try {
     });
     state = releaseOccurrence(state, state.occurrences.at(-1).id, now);
     const seed = structuredClone(state);
+    const request = {
+      ownerId: "peer",
+      ownerName: "Casey",
+      kind: "proof",
+      title: "Afternoon walk",
+      status: "pending",
+      id: crypto.randomUUID(),
+      stake: 15,
+      proof: "Walk around the block",
+      text: "Walk complete",
+      deadline: now - 1000,
+      submittedAt: now - 2000,
+      remainingReviewers: 1,
+    };
+    let failDecision = true,
+      decisions = 0;
     let syncFails = false,
       writes = 0;
     let other = structuredClone(state);
@@ -121,7 +137,14 @@ try {
           return route.fulfill({
             json: { url: "http://127.0.0.1:5259/commit-192.png" },
           });
-        if (body.type === "action")
+        if (body.command?.type === "review") {
+          decisions++;
+          if (failDecision) return route.abort();
+          assert.equal(body.command.expectedRemaining, 1);
+          assert.equal(body.command.beforeDeadline, false);
+          assert.equal(body.command.feedback, "Please include distance");
+          request.status = "rejected";
+        } else if (body.type === "action")
           state = applyCommand(state, body.command, now, peer.name);
         return route.fulfill({
           json: {
@@ -153,7 +176,7 @@ try {
                 read_at: null,
               },
             ],
-            inbox: [],
+            inbox: [request],
           },
         });
       }
@@ -206,7 +229,7 @@ try {
       await page
         .locator(".ct-card")
         .first()
-        .getByText("Submit proof")
+        .getByText("Add photo")
         .isDisabled(),
     );
     syncFails = true;
@@ -223,10 +246,29 @@ try {
       .locator(".sheet-inner")
       .getByText("Up next · Read 20 pages")
       .waitFor();
-    await page.locator(".sheet-inner").getByText("Submit proof").click();
+    await page.locator(".sheet-inner").getByText("Add photo").click();
     await page.getByRole("dialog").waitFor();
     await page.keyboard.press("Escape");
     await page.evaluate(() => (location.hash = "reviews"));
+    await page
+      .getByLabel("Feedback (optional)")
+      .fill("Please include distance");
+    await click("Reject");
+    await page.getByText(/forfeits/).waitFor();
+    await click("Cancel");
+    assert.equal(decisions, 0);
+    await click("Reject");
+    await click("Confirm rejection");
+    await page.getByText(/Decision unconfirmed/).waitFor();
+    assert.equal(
+      await page.getByLabel("Feedback (optional)").inputValue(),
+      "Please include distance",
+    );
+    failDecision = false;
+    await click("Refresh request");
+    await click("Reject");
+    await click("Confirm rejection");
+    await page.getByText("Rejected · Casey · Afternoon walk").waitFor();
     await page.locator(".send-cheer").first().click();
     await page.getByText("Cheered", { exact: true }).waitFor();
     assert.equal(state.cheers.length, 1);
@@ -247,19 +289,28 @@ try {
     await click("Not today");
     await click("Undo");
     await click("Plan for today");
-    await page.locator(".ct-week").getByText("Submit proof").waitFor();
+    await page.locator(".ct-week").getByText("Add photo").waitFor();
     await page.locator(".ct-note").click();
     await page.getByText("Proof approved!").waitFor();
     assert(
       !/₪|protected/i.test(await page.locator(".sheet-inner").innerText()),
     );
     await click("Awesome!");
-    await page.locator(".ct-card").first().getByText("Submit proof").click();
+    await page.locator(".ct-card").first().getByText("Add photo").click();
     await page.getByRole("dialog").waitFor();
     assert(
       !/₪|reserved|stake/i.test(await page.getByRole("dialog").innerText()),
     );
+    assert(
+      await page.getByRole("button", { name: "Submit evidence" }).isDisabled(),
+    );
+    const note = page.getByLabel("Photo note");
+    await note.fill("Keep this note");
     await page.keyboard.press("Escape");
+    await click("Keep editing");
+    assert.equal(await note.inputValue(), "Keep this note");
+    await click("Close");
+    await click("Discard");
     await page.evaluate(() => (location.hash = "insights"));
     await page.getByText("Progress adds up.").waitFor();
     await page.getByText(/All-time badges/).click();
@@ -275,7 +326,7 @@ try {
     state = fresh(now);
     await page.goto(base + "#today");
     await page.reload();
-    await page.getByText("Create your first goal").click();
+    await page.locator(".ct-hero").click();
     await click("Gym 3 times a week");
     assert.equal(await page.locator("#commitment-title").inputValue(), "Gym");
     assert.equal(
@@ -296,15 +347,39 @@ try {
     await page.getByText("₪25", { exact: true }).waitFor();
     await page.locator(".mode-picker button").first().click();
     await fits();
+    await page
+      .getByLabel("Proof requirements")
+      .fill("Photo of my running shoes");
+    await page.goto(base + "#profile");
+    await page.locator("#commitment-title").waitFor({ state: "detached" });
+    await page.goto(base + "#create");
+    assert.equal(
+      await page.locator("#commitment-title").inputValue(),
+      "Morning run",
+    );
     await click("Review & sign");
-    const signature = page.locator('svg[aria-label="Draw your signature"]');
-    await signature.scrollIntoViewIfNeeded();
-    await page.waitForTimeout(300);
-    const rect = await signature.boundingBox();
-    await page.mouse.move(rect.x + 15, rect.y + 18);
-    await page.mouse.down();
-    await page.mouse.move(rect.x + 115, rect.y + 44, { steps: 9 });
-    await page.mouse.up();
+    await page
+      .locator(".proof-rule")
+      .getByText(/What counts/)
+      .waitFor();
+    assert.match(
+      await page.locator(".proof-rule").innerText(),
+      /Photo of my running shoes/,
+    );
+    if (width === 390) {
+      await click("Type name");
+      await page.getByLabel("Type your name to sign").fill("רז");
+      await fits();
+    } else {
+      const signature = page.locator('svg[aria-label="Draw your signature"]');
+      await signature.scrollIntoViewIfNeeded();
+      await page.waitForTimeout(300);
+      const rect = await signature.boundingBox();
+      await page.mouse.move(rect.x + 15, rect.y + 18);
+      await page.mouse.down();
+      await page.mouse.move(rect.x + 115, rect.y + 44, { steps: 9 });
+      await page.mouse.up();
+    }
     await click("Create commitment");
     await page.getByText("Commitment signed.", { exact: false }).waitFor();
     assert.equal(state.goals[0].stake, 0);
@@ -314,11 +389,21 @@ try {
     await page.goto(base + "#today");
     await page.reload();
     await page.locator(".wallet-pill").waitFor();
-    await page.locator(".focus-step").getByText("Add proof").click();
+    const focusButton = page.locator(".focus-step").getByText("Add photo");
+    assert((await focusButton.boundingBox()).y < 844);
+    await focusButton.click();
     await page.getByRole("dialog").waitFor();
     await page.keyboard.press("Escape");
     await page.getByText(/Weekly challenge/).waitFor();
     assert.equal(getWallet(state).reserved, 15);
+    await page.goto(base + "#wallet");
+    await page.locator(".reservation-row").first().waitFor();
+    assert.equal(await page.locator(".reservation-row").count(), 1);
+    assert.match(
+      await page.locator(".reservation-row").innerText(),
+      /Staked jog/,
+    );
+    await fits();
     assert.equal(await page.getByText("₪0", { exact: true }).count(), 0);
     await fits();
     console.log(

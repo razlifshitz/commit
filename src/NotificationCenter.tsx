@@ -1,3 +1,4 @@
+import {ReviewActions} from "./ReviewActions";
 import { useState, type ReactNode } from "react";
 import { Button, IconButton, Drawer, TextField } from "@mui/material";
 import {
@@ -192,8 +193,7 @@ export function NotificationSheet({
 }: Props) {
   const { data, send, busy } = useAccount()!;
   const [expanded, setExpanded] = useState(false),
-    [feedback, setFeedback] = useState(""),
-    [failed, setFailed] = useState(false);
+    [receipt,setReceipt]=useState("");
   const s = data.state,
     z = s.timezone,
     today = localDate(s.lastNow, z);
@@ -384,7 +384,7 @@ export function NotificationSheet({
                 ? "Resubmit proof"
                 : goal.verification === "Self"
                   ? "Confirm completion"
-                  : "Submit proof",
+                  : goal.evidence==="Written evidence"?"Write proof":"Add photo",
               () => submit(slot),
             )
           : primary(ok && proof ? "Awesome!" : "Done", close)}
@@ -393,26 +393,6 @@ export function NotificationSheet({
     );
   } else if (review) {
     heading = review.title;
-    const decide = async (yes: boolean) => {
-      setFailed(false);
-      const saved = await send({
-        type: "action",
-        command: {
-          type: "review",
-          ownerId: review.ownerId,
-          id: review.id,
-          kind: review.kind === "proof" ? "proof" : "exception",
-          verdict: yes
-            ? review.kind === "proof"
-              ? "accepted"
-              : "approved"
-            : "rejected",
-          feedback,
-        },
-      });
-      if (saved) close();
-      else setFailed(true);
-    };
     body = (
       <>
         <p>{review.proof}</p>
@@ -424,42 +404,10 @@ export function NotificationSheet({
           Submitted {when(review.submittedAt)} · Due {when(review.deadline)}
         </small>
         {review.newDueAt && <p>Requested deadline · {when(review.newDueAt)}</p>}
-        {review.status === "pending" ? (
-          <TextField
-            fullWidth
-            multiline
-            label="Feedback (optional)"
-            value={feedback}
-            onChange={(e) => setFeedback(e.target.value)}
-            sx={{ mt: 2 }}
-          />
-        ) : (
-          <p>Review status · {review.status}</p>
-        )}
-        {failed && (
-          <p role="alert">
-            Couldn’t save your review. Check your connection and try again.
-          </p>
-        )}
+        {review.status==="pending"? <ReviewActions key={review.id} item={review} done={setReceipt}/>:<p role="status">{receipt||"Review status · "+review.status}</p>}
       </>
-    );
-    if (review.status === "pending")
-      actions = (
-        <>
-          {primary(
-            "Approve " + review.kind,
-            () => void decide(true),
-            !!review.newDueAt && review.newDueAt <= s.lastNow,
-          )}
-          <Button
-            color="error"
-            disabled={busy}
-            onClick={() => void decide(false)}
-          >
-            Reject
-          </Button>
-        </>
-      );
+    )
+    if(review.status!=="pending") actions=primary("Done",close)
   } else if (kind.startsWith("plan-")) {
     heading = message;
     const pick = focus(s);
@@ -483,7 +431,7 @@ export function NotificationSheet({
               >
                 {pick.task.verification === "Self"
                   ? "Check in"
-                  : "Submit proof"}
+                  : pick.task.goal.evidence==="Written evidence"?"Write proof":"Add photo"}
               </Button>
             )}
           </div>
@@ -556,7 +504,7 @@ export function NotificationSheet({
           ? primary(
               goal.verification === "Self"
                 ? "Confirm completion"
-                : "Submit proof",
+                : goal.evidence==="Written evidence"?"Write proof":"Add photo",
               () => submit(slot),
             )
           : primary("Done", close)}

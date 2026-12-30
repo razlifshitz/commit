@@ -39,9 +39,7 @@
 .progress-home footer {
   display: none;
 }
-.progress-home .header-actions .review-header {
-  display: none;
-}
+
 .progress-home header {
   height: 76px;
 }
@@ -295,10 +293,6 @@
   color: #d8f878;
   justify-content: center;
 }
-.progress-home .ct-friends {
-  display: flex;
-  margin: 12px auto;
-}
 @media (max-width: 650px) {
   .mode-picker {
     grid-template-columns: 1fr;
@@ -361,9 +355,6 @@
   .commit-today .ct-card,
   .commit-today button.ct-card {
     padding: 20px;
-  }
-  .progress-home .ct-friends {
-    margin-left: 0;
   }
 }
 .ct-week .ct-line>svg.lucide-dumbbell{transform:rotate(-45deg)}

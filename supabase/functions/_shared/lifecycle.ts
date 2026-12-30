@@ -11,9 +11,10 @@ import {
   type GoalInput,
   type EngineState,
 } from "./engine.ts";
-export type Ink = number[][];
+export type Ink = number[][] | { method: "typed"; name: string };
 export function signed(ink: Ink) {
-  if (!Array.isArray(ink) || ink.length > 32) return false;
+  if (!Array.isArray(ink)) return ink?.method === "typed" && typeof ink.name === "string" && ink.name.length <= 100 && /\p{L}/u.test(ink.name);
+  if (ink.length > 32) return false;
   let distance = 0,
     count = 0;
   for (const stroke of ink) {

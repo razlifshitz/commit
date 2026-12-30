@@ -10,8 +10,9 @@ import type { BetaData } from "./cloud";
 export function Friends({
   data,
   owner,
-  choose,
+  choose, children,
 }: {
+  children?:React.ReactNode;
   data: BetaData;
   owner: string;
   choose: (v: string) => void;
@@ -91,6 +92,7 @@ export function Friends({
           can see proof and ending explanations.
         </p>
       </div>
+      {children}
       <Cheers all />
       {!!friends.length && (
         <>
@@ -206,16 +208,6 @@ export function Friends({
           )}
           <div className="friends-title">
             <h2>Latest activity</h2>
-            {pending.length > 0 && (
-              <Button
-                onClick={() => {
-                  choose("");
-                  document.getElementById("pending-reviews")?.scrollIntoView();
-                }}
-              >
-                Review ({pending.length}) ↓
-              </Button>
-            )}
           </div>
           <div className="activity">
             {!events.length && (

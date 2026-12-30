@@ -1,0 +1,101 @@
+.goal-filters {
+  display: flex;
+  gap: 4px;
+  max-width: 100%;
+}
+.goal-filters .MuiButton-root,
+.goal-filters select {
+  min-width: 0;
+  min-height: 44px;
+  padding: 8px 12px;
+}
+.goal-filters select {
+  color: #d8f878;
+  background: #20231e;
+  border: 1px solid #536047;
+  border-radius: 12px;
+  font:
+    600 14px Inter,
+    sans-serif;
+}
+.goal-filters select:has(option:checked:not(:disabled)) {
+  background: #d8f878;
+  color: #111310;
+}
+@media (max-width: 480px) {
+  .goal-filters {
+    width: 100%;
+    justify-content: space-between;
+  }
+  .goal-filters .MuiButton-root,
+  .goal-filters select {
+    font-size: 13px;
+    padding-inline: 5px;
+  }
+}
+.signature .sign-mode {
+  margin-bottom: 16px;
+}
+.signature .sign-mode button {
+  margin: 0;
+  flex: 1;
+}
+.signature .sign-mode [aria-pressed="true"] {
+  background: #354026;
+}
+.signature > .MuiTextField-root {
+  align-items: stretch;
+  gap: 0;
+}
+.accountability h2 {
+  font-size: 22px;
+  margin-bottom: 0;
+}
+.accountability > .MuiTextField-root {
+  margin-top: 18px;
+}
+.feedback-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.engine-status,
+.task-meta,
+.ledger-entry-copy small,
+.ledger-entry time,
+footer {
+  font-size: 13px;
+  color: #b6beae;
+  line-height: 1.5;
+}
+footer {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.risk-card > small {
+  font-size: 13px;
+  color: #405222;
+  margin-top: 10px;
+}
+.dashboard-primary .risk-card {
+  padding: 18px;
+}
+.dashboard-primary .risk-amount {
+  font-size: clamp(40px, 6vw, 54px);
+  margin: 6px 0 12px;
+}
+.focus-step {
+  margin-bottom: 18px;
+}
+.focus-step span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.focus-step button {
+  flex-shrink: 0;
+}
+p,
+.ledger-entry-copy small,
+.task-meta {
+  text-wrap: pretty;
+}

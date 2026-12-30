@@ -65,3 +65,20 @@ test('mode and stake must agree for both goals and saved occurrences',()=>{
  s.occurrences[0].stakeCents=100
  assert.throws(()=>assertState(s))
 })
+
+test('a stale decline cannot become a final rejection or cross a deadline silently',()=>{
+ const other={id:id(),name:'Casey'}
+ let s=make(fresh(now),{verification:'Friend',evidence:'Written evidence',mode:'stake',stake:15,weeklyTarget:1})
+ s.goals[0].reviewerIds=[friend.id,other.id]
+ const proof=id()
+ s=applyCommand(s,{type:'proof',id:proof,occurrence:s.occurrences[0].id,text:'Legs and back'},now,friend.name)
+ const reject={type:'review',id:proof,kind:'proof',verdict:'rejected',feedback:'',expectedRemaining:2,beforeDeadline:true}
+ assert.equal(inbox(s,friend.name,friend.id)[0].remainingReviewers,2)
+ s=decide(s,reject,now,friend,null)
+ assert.equal(inbox(s,friend.name,other.id)[0].remainingReviewers,1)
+ assert.throws(()=>decide(s,reject,now,other,null),/conditions changed/)
+ const after=s.evidence[0].deadlineAt+1
+ assert.throws(()=>decide(s,{...reject,expectedRemaining:1},after,other,null),/conditions changed/)
+ const final=decide(s,{...reject,expectedRemaining:1,beforeDeadline:false},after,other,null)
+ assert.equal(final.forfeitedCents-s.forfeitedCents,1500)
+})
