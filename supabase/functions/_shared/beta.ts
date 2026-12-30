@@ -43,7 +43,7 @@ export function fresh(now: number): EngineState {
     "Starting virtual balance",
   );
 }
-export type Command =
+export type Command = (
   | PlanCommand
   | Manage
   | {
@@ -53,6 +53,8 @@ export type Command =
       ink: Ink;
       editId?: string;
       reviewerIds?: string[];
+      reviewGroup?: string;
+      sharedGroups?: string[];
     }
   | {
       type: "complete" | "pause" | "resume";
@@ -77,7 +79,8 @@ export type Command =
       kind: "proof" | "exception";
       verdict: "accepted" | "approved" | "rejected";
       feedback: string;
-    };
+    }
+) & { share?: import("./social.ts").Share };
 export function checkId(id: string) {
   if (
     typeof id !== "string" ||
@@ -275,16 +278,24 @@ export function decide(
     ("verification" in row && row.verification !== "Friend")
   )
     throw Error("This review is unavailable.");
-  const ids = reviewers(
-    s.goals.find((g) => g.id === row.goalId)!,
-    legacy,
-  );
+  const ids =
+    row.assigned ??
+    reviewers(
+      s.goals.find((g) => g.id === row.goalId)!,
+      legacy,
+    );
   if (!ids.includes(viewer.id) || row.declined?.includes(viewer.id))
     throw Error("This review is unavailable.");
-  if(c.verdict==="rejected" && (
-    (c.expectedRemaining!==undefined && c.expectedRemaining!==ids.length-(row.declined?.length??0)) ||
-    (c.beforeDeadline!==undefined && c.beforeDeadline!==(s.lastNow<row.deadlineAt))
-  )) throw Error("Review conditions changed. Refresh and check the outcome before deciding.");
+  if (
+    c.verdict === "rejected" &&
+    ((c.expectedRemaining !== undefined &&
+      c.expectedRemaining !== ids.length - (row.declined?.length ?? 0)) ||
+      (c.beforeDeadline !== undefined &&
+        c.beforeDeadline !== s.lastNow < row.deadlineAt))
+  )
+    throw Error(
+      "Review conditions changed. Refresh and check the outcome before deciding.",
+    );
   if (
     c.verdict === "rejected" &&
     (row.declined?.length || 0) + 1 < ids.length
@@ -330,9 +341,12 @@ export function inbox(
   return items
     .filter((r) =>
       viewer
-        ? reviewers(
-            s.goals.find((g) => g.id === r.goalId)!,
-            legacy,
+        ? (
+            r.assigned ??
+            reviewers(
+              s.goals.find((g) => g.id === r.goalId)!,
+              legacy,
+            )
           ).includes(viewer)
         : r.friend === reviewer,
     )
@@ -342,8 +356,12 @@ export function inbox(
         id: r.id,
         title: g.title,
         proof: g.proof,
-        reviewBy:"reviewBy" in r ? r.reviewBy : undefined,
-        remainingReviewers: Math.max(1, reviewers(g,legacy).length-(r.declined?.length??0)),
+        reviewBy: "reviewBy" in r ? r.reviewBy : undefined,
+        remainingReviewers: Math.max(
+          1,
+          (r.assigned ?? reviewers(g, legacy)).length -
+            (r.declined?.length ?? 0),
+        ),
         stake: g.stake,
         submittedAt: r.submittedAt,
         deadline: r.deadlineAt,
@@ -418,6 +436,7 @@ export function receivedCheers(
 }
 
 export type Snapshot = {
+  social?: import("./social.ts").Social;
   state: EngineState;
   name: string;
   partner: string | null;

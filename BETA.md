@@ -12,7 +12,7 @@ Create an external Google OAuth web client with email, profile and OpenID scopes
 
 - Open the site on each phone and sign in with different Google accounts. Each starts with ₪500 available, no goals and no demo data.
 - On phone A, go to Profile and create a private invitation. Share that one-time link directly with B. It expires in 24 hours and can be revoked before acceptance. A regular site link only opens the app.
-- On phone B, open the invite, check the inviter and accept. Check both profiles show the correct partner. Create another link for a third account. Verify profiles show each connected friend and that progress is visible to all friends. Check that unselected friends cannot see evidence, ending explanations or review actions.
+- On phone B, open the invite, check the inviter and accept. Check both profiles show the correct partner. Create another link for a third account. Verify profiles show each connected friend and that progress is visible to all friends. For a check-in with no group sharing, confirm unselected friends cannot see evidence, ending explanations or review actions.
 - Install on both home screens. Launch the installed app, sign in if needed, then choose Profile → Enable notifications. Confirm the registration alert arrives and Profile shows Notifications enabled on each phone. Web Push needs permission and a supported device. Email fallback is unavailable.
 - A creates and signs a ₪5 friend-reviewed photo goal. B should see only the submitted request under Reviews. Check approval releases ₪5 exactly once. Refresh and verify both wallets. Reverse roles and reject written proof before the deadline, then resubmit and accept.
 - Request an extension and an excuse on a flexible goal. Confirm a 24-hour change and release without a completion, respectively. A strict goal must prohibit both.
@@ -22,7 +22,7 @@ Create an external Google OAuth web client with email, profile and OpenID scopes
 
 Use npm ci, npm test, and npm run build:beta. Configure .env.beta with only the project URL and publishable key from .env.example. npm run dev:beta uses the live project and requires an approved local redirect to sign in. npm run dev without Supabase variables runs the separate browser-only demo. Deploy only the compiled static output with the headers from vercel.json. Vercel builds the frontend from Git. Preview builds use the browser-only demo.
 
-The hosted Supabase project already has the SQL schema and scheduler. Do not replay migrations there. For a fresh project replace YOUR_PROJECT_REF in the scheduling migration before applying it. The Edge Function uses the logged-in Google identity or a private scheduled job credential. Never put service credentials in the client. Browser sync runs every 30 seconds while visible. Scheduled jobs check due accounts every five minutes. Push delivery is best effort.
+The hosted Supabase project already has the SQL schema and scheduler. Do not replay applied migrations there. For a fresh project replace YOUR_PROJECT_REF in the scheduling migration before applying it. The Edge Function uses the logged-in Google identity or a private scheduled job credential. Never put service credentials in the client. Browser sync runs every 30 seconds while visible. Scheduled jobs check due accounts every five minutes. Push delivery is best effort.
 
 The photo budget is ten per day combined for planning only. There is no daily upload limit. Each JPEG is at most 160 KiB. Resolved evidence expires after 90 days. Pending proof is retained. Monitor project storage, egress, function usage and database size in the Supabase dashboard. Free quotas are shared across all registrations. If quotas are exhausted, service may be restricted. Do not enable paid upgrades without approval.
 
@@ -37,3 +37,28 @@ With Chrome and playwright-core available, run `node --experimental-strip-types 
 Today separates deadlines, plans, flexible weekly suggestions, completed tasks and upcoming goals. Selecting a plan covers one open occurrence. Removing it or choosing Not today never changes reservations, deadlines, progress, or friend reviews. The daily choice expires at local midnight. The original weekly obligation still applies. On the actual due date the task moves to Due today and cannot be dismissed. Suggestions compare remaining actionable slots against calendar days including today, using the actual deadline. Plans are private.
 
 Profile → Planning reminders controls the 8 AM overview and 6 PM reminder for unfinished plans. Both default to on for subscribed devices. The morning amount covers outstanding actionable stakes due by Saturday. The existing five-minute scheduler checks local time and queues at most one of each planning alert per account per day. Delivery is best effort. Planning reminders do not change normal deadline alerts.
+
+
+## Social release checklist
+
+1. Check the remote migration history. Apply only the pending `supabase/migrations/20261230145241_social_groups.sql` on the existing beta, then publish the `commit` Edge Function before releasing the web build to Vercel. The group table is restricted to the service role. Keep privileged keys off the client.
+2. Create a group as A. Have B and C use the same invite, approve their requests and revoke the link. Verify account D cannot use it. Test expiry and use limits with a replacement link.
+3. Post a progress-only check-in. Confirm members can comment and see likes without gaining access to private proof. Send a private reply from B to A and confirm C cannot read it.
+4. Sign a group-reviewed goal and submit a photo. Have B decline and C approve. Verify one resolution, one release for a funded occurrence, and no remaining review action. Have D join afterward and confirm older proof is inaccessible.
+5. Run `npm test`, the Deno handler tests and `npm run build:beta`. The Playwright scenario in `tests/browser/social.mjs` uses simulated services. Repeat the above with signed-in phones to verify hosted links, storage and push delivery.
+
+Group activity is stored in revisioned JSON snapshots for the small beta. Monitor snapshot size and concurrent updates as usage grows.
+
+## Local Supabase and staging
+
+The public Vercel address serves the live beta. Vercel previews use demo data. For isolated interactive staging, start Docker and run these commands from the repository root.
+
+```sh
+node_modules/.bin/supabase start -x realtime,imgproxy,mailpit,postgres-meta,studio,logflare,vector,supavisor
+npm run test:local
+npm run stage:local
+```
+
+The suite requires the CLI stack on 127.0.0.1 port 54321 with current migrations. Restart the local Commit Edge container after changing server code if the runtime is still serving an old version. The tests use disposable Supabase Auth accounts with server-set Google provider metadata, real storage, PostgREST and the local Edge handler. Only the push provider is stubbed for delivery races. Google consent and receipt on a physical device require separate checks.
+
+Open /play on 127.0.0.1 ports 5270 (Raz), 5271 (Nir) and 5272 (Maya). Each port has its own browser session. The launch page signs in a test persona, so keep these servers on loopback and never tunnel or publish them. Paste a group invite's path and query onto the receiving persona's origin to test joining. Each server start creates a fresh set of local accounts. Stop the staging process with Ctrl+C. Local data stays in Docker until you remove it. No hosted project is used.

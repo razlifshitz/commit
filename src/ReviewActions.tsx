@@ -92,8 +92,7 @@ export function ReviewActions({
     <>
       {before && (
         <p>
-          Time left to submit · {Math.floor((r.deadline - now) / 3600000)}h{" "}
-          {Math.floor(((r.deadline - now) % 3600000) / 60000)}m
+          {r.kind==="proof"?"Resubmission cutoff":"Original deadline"} · {date(r.deadline)}
         </p>
       )}
       {r.stake > 0 && <p>{stakeMoney(r.stake)} virtual stake</p>}

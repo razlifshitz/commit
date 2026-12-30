@@ -28,7 +28,20 @@ Sign each new goal or replacement schedule by drawing in the confirmation dialog
 
 The goal menu supports pausing and resuming recurring schedules, editing future terms, ending future tasks, quitting immediately, and archiving or restoring finished goals. Only goals without occurrences or history can be deleted. Edits start tomorrow, or next Sunday if either schedule is flexible weekly. Prior tasks and reviews stay on the previous goal. Ending leaves existing tasks due. Quitting forfeits open stakes. Both require a reason and signature.
 
-Each invitation connects one additional friend. All connected friends see titles and progress across existing and future goals. Only selected reviewers see proof, review details and explanations for ending a goal. Self-verified strict goals have no reviewers. The first approval resolves a request. A decline leaves it pending for the remaining reviewers until all decline or the request expires. Wallet balances and signatures are private. Friends refresh on focus and every 30 seconds while visible.
+Each single-use friend invitation connects one additional friend. All connected friends see titles and progress across existing and future goals. Review details and ending explanations are restricted to assigned reviewers. Authors can also share proof with a group when checking in. Self-verified strict goals have no reviewers. The first approval resolves a request. A decline leaves it pending for the remaining reviewers until all decline or the request expires. Wallet balances and signatures are private. Friends refresh on focus and every 30 seconds while visible.
+
+### Groups and check-ins
+
+Friends brings together Feed, Groups, Replies and Reviews. A reusable group link lets people request access or join directly, according to the admin’s settings. Admins can set expiry and usage limits or revoke the link. Group membership alone does not create a direct friendship.
+
+Choose which goals to share. Group posts default to progress only. Sharing evidence is a separate choice at check-in. A group selected for verification receives the proof for review. The submission fixes the audience and eligible reviewers, so later members cannot see old posts or approve older submissions. Likes and comments never settle a commitment.
+
+Tap the heart to like a post, the count to see who liked it, or the comment button to open the full conversation. The feed previews the two most-liked comments. Private replies stay between the two participants and retain the original check-in as context.
+
+Notifications cover join requests and outcomes, new check-ins, reactions, comments, private replies, cheers, reviews and goal endings. Check-ins shared to multiple groups alert each person once. Assigned reviewers receive a review request instead. Alerts omit message contents and proof. Open an alert for the relevant group, conversation or review. Mark all as read supports Undo.
+
+Activity cards use the goal name and optional manually entered details. For example, distance and elapsed time produce a running pace. There is no sports sync or GPS tracking. See [beta rollout and checks](BETA.md) before publishing.
+
 
 ## Finalized architecture
 

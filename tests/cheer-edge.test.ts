@@ -82,7 +82,9 @@ Deno.test(
         });
       if (u.pathname.endsWith("commit_config"))
         return Response.json([{ value: { publicKey: "test" } }]);
+      if (u.pathname.endsWith("commit_devices")) return Response.json([]);
       if (u.pathname.endsWith("commit_alerts")) return Response.json([]);
+      if (u.pathname.endsWith("commit_groups")) return Response.json([]);
       assert(u.pathname.endsWith("commit_accounts"));
       if (req.method === "POST") return new Response(null, { status: 201 });
       const ids = u.searchParams.get("id")!;

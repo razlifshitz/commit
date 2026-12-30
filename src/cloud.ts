@@ -43,9 +43,9 @@ export const command = (payload: Command, local: Operation) =>
   Object.assign(local, { payload });
 export type Connection = {
   data: BetaData;
-  markRead: (keys: string[]) => Promise<void>;
+  markRead: (keys: string[],unread?:boolean) => Promise<boolean>;
   send: (body: object) => Promise<boolean>;
-  busy: boolean;
+  busy: boolean;error?:string;socialDrafts:Map<string,string>;
 };
 export const Account = createContext<Connection | null>(null);
 export const useAccount = () => useContext(Account);

@@ -76,13 +76,15 @@ export function CreationPreview({
   onCreate: (
     input: GoalInput,
     ink: Ink,
-    reviewerIds?: string[],
+    reviewerIds?: string[], reviewGroup?:string,sharedGroups?:string[],
   ) => Promise<boolean>;
   enabled: boolean;
   saveError: string;
 }) {
   const account = useAccount()?.data;
-  const solo = account && !account.partner;
+  const groups=account?.social?.groups??[]
+  const eligible=groups.filter(g=>g.members.length>1)
+  const solo = account && !account.partner && !eligible.length;
   // Unsigned fields live only in this mounted account, never in browser storage.
   function useField<T>(key: string, initial: T) {
     const [value, update] = useState<T>(
@@ -153,7 +155,10 @@ export function CreationPreview({
           ].filter(Boolean),
     ),
     [review, setReview] = useState(false);
-  const friend = choices
+  const [circle,setCircle]=useField('circle',edit?.reviewGroup??'')
+  const [shared,setShared]=useField<string[]>('shared',edit?.sharedGroups??[])
+  const group=verifier==='Friend'?eligible.find(g=>g.id===circle):undefined
+  const friend = group?.name||choices
     .filter((f) => reviewers.includes(f.id))
     .map((f) => f.label)
     .join(", ");
@@ -226,7 +231,7 @@ export function CreationPreview({
     saveGuard.current = true;
     setSaving(true);
     setFormError("");
-    const ok = await onCreate(draft, ink, needsFriend ? reviewers : undefined);
+    const ok = await onCreate(draft, ink, needsFriend&&!group ? reviewers : undefined,group?.id,shared);
     setSaving(false);
     saveGuard.current = false;
     if (!ok) setFormError("Could not save this goal. Please try again.");
@@ -538,16 +543,17 @@ export function CreationPreview({
             select
             fullWidth
             label="Who verifies completion?"
-            value={verifier}
+            value={group?'Group':verifier}
             onChange={(e) => {
-              setVerifier(e.target.value);
+              setCircle(e.target.value==='Group'?eligible[0].id:'')
+              setVerifier(e.target.value==='Group'?'Friend':e.target.value);
               if (e.target.value === "Self") setEvidence("Self verification");
               else if (evidence === "Self verification")
                 setEvidence("Photo evidence");
             }}
           >
             {(account
-              ? ["Self", "Friend"]
+              ? ["Self", "Friend",...(eligible.length?["Group"]:[])]
               : ["Simulated AI", "Self", "Friend"]
             ).map((v) => (
               <MenuItem key={v} value={v}>
@@ -593,7 +599,9 @@ export function CreationPreview({
                 ? "Choose reviewers"
                 : "Choose exception approvers"}
             </legend>
-            {choices.map((f) => (
+            {group&&<div className="social-choice"><label>Review group
+            <select value={group?.id??''} onChange={e=>setCircle(e.target.value)}>{eligible.map(g=><option key={g.id} value={g.id}>{g.name}</option>)}</select></label></div>}
+            {group?<p>Any other member at submission can approve. The group sees your proof, stake and any exception request.</p>:choices.map((f) => (
               <FormControlLabel
                 key={f.id}
                 label={f.label}
@@ -613,14 +621,16 @@ export function CreationPreview({
                 }
               />
             ))}
-            {account && (
+            {account && !group && (
               <p className="muted">
-                Any selected friend can approve. A request is rejected only if
-                everyone declines.
+                {choices.length?'Any selected friend can approve. A request is rejected only if everyone declines.':eligible.length?'Choose Group above for group verification, or invite a friend from Profile.':'Invite a friend in Profile to review your requests.'}
               </p>
             )}
           </fieldset>
         )}
+        {!!groups.length&&<fieldset className="reviewer-options"><legend>Share progress with groups</legend>
+        {groups.map(g=><FormControlLabel key={g.id} label={g.name} control={<Checkbox checked={group?.id===g.id||shared.includes(g.id)} disabled={group?.id===g.id} onChange={(_,on)=>setShared(on?[...shared,g.id]:shared.filter(i=>i!==g.id))}/>}/>)}
+        <p className="muted">Choose as many as you like. Proof is private unless you share it or select group verification.</p></fieldset>}
         <div className="contract">
           <b>Your accountability contract</b>
           <p>
@@ -762,11 +772,10 @@ export function CreationPreview({
           )}
           {account && (
             <p>
-              All connected friends can see the title and progress.{" "}
+              Connected friends can see your title and progress. {groups.filter(g=>g.id===group?.id||shared.includes(g.id)).length>0&&'Also shared with '+groups.filter(g=>g.id===group?.id||shared.includes(g.id)).map(g=>g.name).join(', ')+'. '}
               {needsFriend && (
                 <>
-                  Only {friend} will receive review requests and your
-                  explanation if you end the goal.
+                  {group ? group.name+' members can review proof and exception requests.' : friend+' will receive review requests and your ending explanation.'}
                 </>
               )}
             </p>
