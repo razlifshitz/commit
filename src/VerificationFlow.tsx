@@ -103,6 +103,10 @@ export function VerificationFlow({
       else onClose();
     }
   };
+  // A sync can close the selected slot while a draft is being written.
+  // Keep the draft unassigned until its author explicitly selects a new slot.
+  const selectionClosed = !open.some((o) => o.id === selected);
+  const showPicker = open.length > 1 || (open.length === 1 && selectionClosed);
   const expired = !!occurrence && state.lastNow >= occurrence.dueAt;
   const required =
     flow?.kind === "exception" || goal?.evidence === "Written evidence";
@@ -232,22 +236,22 @@ export function VerificationFlow({
               {flow?.kind === "exception" && <h2>Request an exception</h2>}
               {flow?.kind !== "history" && !submitted && (
                 <>
-                  {open.length > 1 && (
+                  {showPicker && (
                     <TextField
                       select
                       fullWidth
                       label="Which deadline?"
                       sx={{ mt: 1 }}
-                      value={
-                        open.some((o) => o.id === selected) ? selected : ""
-                      }
+                      value={selectionClosed ? "" : selected}
                       onChange={(e) => {
                         setSelected(e.target.value);
                         requestId.current = crypto.randomUUID();
                       }}
                       disabled={busy}
                     >
-                      <MenuItem value="">Choose a deadline</MenuItem>
+                      <MenuItem value="" disabled>
+                        Choose a deadline
+                      </MenuItem>
                       {open.map((o, i) => (
                         <MenuItem key={o.id} value={o.id}>
                           Due {date(o.dueAt)}
@@ -259,7 +263,7 @@ export function VerificationFlow({
                     </TextField>
                   )}
                   <p className="muted">
-                    {open.length <= 1 &&
+                    {!showPicker &&
                       occurrence &&
                       "Due " + date(occurrence.dueAt) + " · "}
                     {goal.stake > 0 && stakeMoney(goal.stake) + " · "}
@@ -433,6 +437,11 @@ export function VerificationFlow({
                         : isBeta
                           ? "Compressing photo…"
                           : "Preparing photo…"}
+                    </p>
+                  ) : selectionClosed && showPicker ? (
+                    <p role="alert">
+                      That deadline closed. Choose another deadline to use this
+                      draft.
                     </p>
                   ) : !occurrence ||
                     occurrence.status !== "active" ||

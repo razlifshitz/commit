@@ -19,9 +19,10 @@ const server = await preview({
   preview: { host: "127.0.0.1", port: 5259, strictPort: true },
 });
 const browser = await chromium.launch({ channel: "chrome" });
-const now = wallTime("2026-12-30", "11:00", "Asia/Jerusalem");
+
 try {
   for (const width of [390, 320, 1280]) {
+    let now = wallTime("2026-12-30", "11:00", "Asia/Jerusalem");
     const start = wallTime("2026-12-28", "11:00", "Asia/Jerusalem"),
       peer = { name: "Nir Example", id: "peer" };
     let state = fresh(start);
@@ -406,6 +407,86 @@ try {
     await fits();
     assert.equal(await page.getByText("₪0", { exact: true }).count(), 0);
     await fits();
+    // Saturday is the last day of the Sunday-based week.
+    now = wallTime("2027-01-02", "11:00", "Asia/Jerusalem");
+    state = fresh(now);
+    create("Saturday gym", now, { weeklyTarget: 1, date: "2027-01-02" });
+    await page.goto(base + "#today");
+    await page.reload();
+    await page.getByText("0 of 1 done", { exact: true }).waitFor();
+    const daily = page.locator(".ct-card:not(.ct-week)");
+    await daily.getByText("Saturday gym").waitFor();
+    await daily.getByText(/Due today/).waitFor();
+    assert.equal(await page.getByText("Add photo", { exact: true }).count(), 1);
+    assert.equal(await page.getByText(/Nothing due today/).count(), 0);
+    state = applyCommand(
+      state,
+      {
+        type: "proof",
+        id: crypto.randomUUID(),
+        occurrence: state.occurrences[0].id,
+        text: "",
+        photo: {
+          id: crypto.randomUUID(),
+          size: 123,
+          type: "image/jpeg",
+          name: "gym.jpg",
+        },
+      },
+      now,
+      peer.name,
+    );
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await daily.getByText("Pending verification").waitFor();
+    assert.equal(await page.getByText("Add photo", { exact: true }).count(), 0);
+    await fits();
+
+    // A second device completes slot one while this device has an unsent draft.
+    state = fresh(now);
+    create("Journal", now, {
+      weeklyTarget: 2,
+      date: "2027-01-02",
+      evidence: "Written evidence",
+      proof: "Send a note",
+    });
+    await page.reload();
+    await click("Write proof");
+    const dialog = page.getByRole("dialog");
+    const draft = dialog.getByRole("textbox");
+    await draft.fill("My second entry");
+    const picker = dialog.getByRole("combobox");
+    await picker.waitFor();
+    const [first, second] = state.occurrences;
+    const id = crypto.randomUUID();
+    state = applyCommand(
+      state,
+      { type: "proof", id, occurrence: first.id, text: "My first entry" },
+      now,
+      peer.name,
+    );
+    state = decide(
+      state,
+      { type: "review", kind: "proof", id, verdict: "accepted", feedback: "" },
+      now,
+      peer,
+      null,
+    );
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await dialog.getByText(/That deadline closed/).waitFor();
+    const submit = dialog.getByRole("button", { name: "Submit evidence" });
+    assert(await submit.isDisabled());
+    await picker.click();
+    await page.getByRole("option", { name: /Due / }).click();
+    assert.equal(await draft.inputValue(), "My second entry");
+    await submit.click();
+    await dialog.getByText(/Sent to/).waitFor();
+    assert.equal(state.evidence.at(-1).occurrenceId, second.id);
+    assert.equal(state.evidence.at(-1).text, "My second entry");
+    await fits();
+    console.log(
+      width,
+      "Saturday deadline, pending review and explicit draft reassignment passed",
+    );
     console.log(
       width,
       "reconnect, cheers, milestones, template, next step, optional planning, decision, proof, insights, signed creation and mixed wallet passed",
