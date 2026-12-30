@@ -124,3 +124,11 @@ Profile exports the current JSON engine state, ledger and evidence metadata. Pho
 Real AI analysis, authentication, remote multi-user reviews, email/WhatsApp invitations, real payments, server/background execution, and goal-edit/versioning UI remain out of scope for this phase. The wallet outcome simulator remains a clearly labeled developer/demo bypass for testing only; normal use should go through configured verification.
 
 The offline demo is separate from the hosted beta. See `VERIFICATION.md` for checks and tested accounting examples. The build passes with non-blocking MUI directive warnings and a bundle-size advisory.
+
+## GitHub workflow
+
+Use Node 24 and `npm ci`. Start work on a branch from the latest `main`. Push the branch and open a pull request. Review its diff and Vercel preview. The required **Verify Commit** check runs the Node tests, Deno function tests, TypeScript and the demo build on a standard Linux runner. Resolve review conversations and merge when checks pass.
+
+Vercel previews use `VITE_LOCAL_DEMO=true` and browser-local data. Production uses only the Supabase URL and publishable client key from the production environment. The frontend deploys from `main`. Keep privileged credentials in Supabase. Never add secrets to Vite variables, issues, logs or PRs.
+
+Database migrations and Edge Function deployments are separate release steps. For backend changes, review compatibility with the live client, deploy backward-compatible server changes first, and verify before merging the frontend. Revert frontend regressions with a new pull request. Do not replay existing migrations or assume reverting the frontend rolls back database changes.
