@@ -1,3 +1,4 @@
+import { googleReturn } from './googleLogin.ts';
 export const appleMobile =
   /iPhone|iPad|iPod/.test(navigator.userAgent) ||
   (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
@@ -73,7 +74,7 @@ export function markLogin(active: boolean) {
 }
 
 const url = new URL(location.href);
-const code = url.searchParams.get("code");
+const code = googleReturn || url.searchParams.get("code");
 const providerError =
   url.searchParams.has("error") ||
   new URLSearchParams(url.hash.slice(1)).has("error");
@@ -91,7 +92,7 @@ if (returnCode) {
 }
 export const channelName = "commit-ios-oauth";
 export const validCode = (value: string) =>
-  /^[a-zA-Z0-9_-]{20,256}$/.test(value);
+  /^[a-zA-Z0-9_-]{20,256}$/.test(value) || /^google\.[A-Za-z0-9+/=]{1,23993}$/.test(value);
 
 // Older Home Screen installs use the original production alias. Supabase
 // can return to the canonical site instead. Never trust arbitrary subdomains.
