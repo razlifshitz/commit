@@ -62,3 +62,30 @@ npm run stage:local
 The suite requires the CLI stack on 127.0.0.1 port 54321 with current migrations. Restart the local Commit Edge container after changing server code if the runtime is still serving an old version. The tests use disposable Supabase Auth accounts with server-set Google provider metadata, real storage, PostgREST and the local Edge handler. Only the push provider is stubbed for delivery races. Google consent and receipt on a physical device require separate checks.
 
 Open /play on 127.0.0.1 ports 5270 (Raz), 5271 (Nir) and 5272 (Maya). Each port has its own browser session. The launch page signs in a test persona, so keep these servers on loopback and never tunnel or publish them. Paste a group invite's path and query onto the receiving persona's origin to test joining. Each server start creates a fresh set of local accounts. Stop the staging process with Ctrl+C. Local data stays in Docker until you remove it. No hosted project is used.
+
+## Beta safety rollout
+
+Apply `20270102180146_beta_safety.sql` after social groups, deploy the `commit` function with its existing internal authentication checks and then release the web build. The migration adds operational tables, delivery tracking and service-only membership transactions. Allow one successful scheduler run before checking the GitHub **Beta health** workflow on the default branch. Enable GitHub Actions failure notifications for the operator and verify the workflow with a manual run. No external monitoring subscription is required.
+
+**Membership.** Close friends and groups are separate. Leaving or removing a member revokes the group link, removes their posts and interactions from that group, and excludes them from past proof audiences even after a new invite. An existing signed photo URL works until its short expiry. The next member in join order becomes admin. An empty group closes. Removing a close friend invalidates both outstanding friend invitations. Losing the last required reviewer ends an open or future commitment, including commitments that require a reviewer for exceptions. Open stakes are excused and released once. Previous outcomes are unchanged. An affected owner receives an inbox notice. Existing messages in alerts, saved copies and prior review records can persist.
+
+**Deletion.** Profile requires typing DELETE. Database cleanup and ownership transfer are transactional. File removal and Auth cleanup run afterward. If interrupted, the scheduler retries rows in `commit_deletions`. A queued ID cannot recreate its account. Investigate a persistent queue before inviting more users. Never clear queue entries by hand to bypass failed cleanup.
+
+**Operations.** GET `/functions/v1/commit/health` returns only a boolean and 503 if the scheduler is over 20 minutes late or a tracked incident occurred within the past hour. The workflow also checks the web shell approximately every 20 minutes. The service-only `commit_health` table holds category, last occurrence and cumulative count. Investigate recent changes in scheduled processing, deletion cleanup, push, enqueue, delivery, disconnect, server or signed-in client errors. A failed provider attempt may later succeed. Check delivery totals separately.
+
+**Phone acceptance.** Use consenting test accounts and the installed Home Screen app. Verify notification permission, close the app, and repeat with it open. Exercise joining, accepting and rejecting a request, group check-in, proof submission, decline and approval, post like, comment, comment like, private reply, cheer and reviewer loss. Check the intended recipient, lock-screen privacy, destination after tapping and absence of duplicate deliveries on each registered device. Check that a removed reviewer cannot reopen proof. Repeat on iPhone and Android before marking physical delivery verified.
+
+Use the SQL editor with operator access to inspect aggregate counts without printing endpoint URLs, messages or tickets.
+
+```sql
+select code, last_seen, hits from public.commit_health order by last_seen desc;
+select count(*) as pending_cleanup, min(requested) as oldest from public.commit_deletions;
+select case when split_part(key, ':', 1) ~ '^[a-zA-Z-]+$' then split_part(key, ':', 1) else 'review or deadline' end as category, count(*) as alerts,
+       sum(cardinality(accepted)) as provider_acceptances,
+       sum(cardinality(displayed)) as display_acknowledgements,
+       count(*) filter (where not sent and sending_until = '-infinity') as unclaimed
+from public.commit_alerts where created > now() - interval '1 day'
+group by 1;
+```
+
+A successful provider response does not prove display. The new worker reports after the browser accepts the display request. Offline acknowledgements can be lost and the report cannot establish whether a person saw the alert. The in-app inbox remains available when push is disabled.

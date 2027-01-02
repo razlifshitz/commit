@@ -18,7 +18,7 @@ export type CheckIn = {
   metrics: Metrics;
   audience: { group: string; members: string[]; proof: boolean }[];
 };
-export type Person = { id: string; name: string };
+export type Person = { id: string; name: string; avatar?: string };
 export type AccountView = Person & { snapshot: EngineState };
 type Message = {
   id: string;
@@ -38,6 +38,7 @@ export type Group = {
   token: string | null;
   revision: number;
   details: {
+    avatar?: string;
     cheers?: {
       author: string;
       week: string;
@@ -169,7 +170,7 @@ export function groupView(
             weekly: g.frequency === "Flexible weekly",
           };
         });
-      return { id: a.id, name: a.name, goals };
+      return { id: a.id, name: a.name, avatar: s.avatar, goals };
     });
   const posts = accounts
     .filter((a) => group.members.includes(a.id))
@@ -231,6 +232,8 @@ export function groupView(
     name,
     owner,
     members,
+    avatar: d.avatar,
+    successor: group.members.find(m=>m!==owner),
     posts,
     cheers,
     seen,

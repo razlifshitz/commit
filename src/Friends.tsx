@@ -1,3 +1,4 @@
+import { ConfirmChange } from "./Safety";
 import { duration } from "./duration";
 import { goalIcon } from "../supabase/functions/_shared/goalIcon";
 import { icons } from "./goalIcons";
@@ -111,7 +112,7 @@ export function Friends({
                   aria-pressed={owner === f.id}
                   onClick={() => choose(owner === f.id ? "" : f.id)}
                 >
-                  <span>{f.name[0]}</span>
+                  <span>{f.avatar?<img className="commit-photo" alt="" src={f.avatar}/>:f.name[0]}</span>
                   <div>
                     <b>
                       {f.name}
@@ -202,6 +203,7 @@ export function Friends({
                   );
                 })}
               </div>
+              <ConfirmChange change={{type:"unfriend",person:profile}} done={()=>choose("")}/>
               {!profile.goals.length && <p className="muted">No goals yet.</p>}
             </section>
           )}

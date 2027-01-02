@@ -1,3 +1,4 @@
+import { ConfirmChange } from "./Safety";
 import {Social} from "./Social";
 import {ReviewActions} from "./ReviewActions";
 import {Snackbar} from "@mui/material";
@@ -238,6 +239,22 @@ function SignedApp({
       return false;
     }
   }
+  useEffect(() => {
+    if (!user) return;
+    // Only report a category. No URLs, stack traces, account or proof content.
+    let last = 0;
+    const report = () => {
+      if (Date.now() - last < 60000) return;
+      last = Date.now();
+      void api({ type: "clientError" }).catch(() => {});
+    };
+    window.addEventListener("error", report);
+    window.addEventListener("unhandledrejection", report);
+    return () => {
+      window.removeEventListener("error", report);
+      window.removeEventListener("unhandledrejection", report);
+    };
+  }, [user]);
   async function send(body: object, silent = false) {
     const originalUser = subject.current;
     if (lock.current) {
@@ -260,6 +277,19 @@ function SignedApp({
         body,
       );
       if (uid !== subject.current) return false;
+      if ("deleted" in next && next.deleted) {
+        socialDrafts.current.clear();
+        pendingImages.clear();
+        setData(undefined);
+        try {
+          sessionStorage.removeItem("commit-invite");
+          sessionStorage.removeItem("commit-join");
+          localStorage.removeItem("commit-notification-key");
+        } catch { /* Private browsing may disable storage. */ }
+        await cloud!.auth.signOut({ scope: "local" });
+        location.replace("/");
+        return true;
+      }
       setSyncError("");
       // A sync started just before a tap must never undo a successful read.
       const mergeAlerts = (previous?: BetaData) => {
@@ -453,6 +483,7 @@ function SignedApp({
           ) : (
             <p role="status">Opening your commitments…</p>
           )}
+          <Button href="/privacy.html">Privacy</Button>
           {(error || syncError) && (
             <>
               <p role="alert">{error || syncError}</p>
@@ -550,7 +581,7 @@ function SignedApp({
     </Account.Provider>
   );
 }
-export function SignOut(){return <Button onClick={logout}>Sign out</Button>}
+export function SignOut(){return <><Button onClick={logout}>Sign out</Button><Button href="/privacy.html">Privacy</Button><ConfirmChange change={{type:"deleteAccount"}}/></>}
 export function Partner() {
   const { data, busy, send } = useAccount()!;
   const [note, setNote] = useState("");

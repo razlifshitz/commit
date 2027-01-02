@@ -1,3 +1,4 @@
+import { signal } from "./safety.ts";
 import { decisionMessage } from "../_shared/decision.ts";
 import { planningAlerts } from "../_shared/planning.ts";
 import { type Command, reviewers } from "../_shared/beta.ts";
@@ -119,9 +120,9 @@ export async function deliver(
   eventKey?: string,
 ) {
   const registered = db.from("commit_devices").select().eq("owner", owner);
-  const { data: devices } = await (testEndpoint
-    ? registered.eq("endpoint", testEndpoint)
-    : registered);
+  const { data: devices, error: deviceError } =
+    await (testEndpoint ? registered.eq("endpoint", testEndpoint) : registered);
+  if (deviceError) throw deviceError;
   if (!devices?.length) {
     if (testEndpoint) throw Error("No subscribed device.");
     return;
@@ -132,33 +133,44 @@ export async function deliver(
     .eq("key", "vapid")
     .single();
   if (!keys?.value) {
-    if (testEndpoint) throw Error("Push setup unavailable.");
-    return;
+    throw Error("Push setup unavailable.");
   }
-  const pending = testEndpoint
-    ? [
+  const query = testEndpoint
+    ? {
+      error: null,
+      data: [
         {
           key: crypto.randomUUID(),
           message: "Notifications are on for Commit.",
         },
-      ]
+      ],
+    }
     : (
-        await db
-          .from("commit_alerts")
-          .select()
-          .eq("owner", owner)
-          .eq("sent", false)
-          .gte("created", new Date(now - 900000).toISOString())
-          .match(eventKey ? { key: eventKey } : {})
-          .limit(10)
-      ).data;
+      await db
+        .from("commit_alerts")
+        .select()
+        .eq("owner", owner)
+        .eq("sent", false)
+        .gte("created", new Date(now - 900000).toISOString())
+        .match(eventKey ? { key: eventKey } : {})
+        .lte("sending_until", new Date(Date.now()).toISOString())
+        .order("created").limit(40)
+    );
+  if (query.error) throw query.error;
+  const pending = query.data;
   for (const event of pending || []) {
     const start = Date.now();
     const lease = new Date(start + 60000).toISOString();
+    const accepted: string[] = event.accepted ?? [];
+    const remaining = devices.filter((d) => !accepted.includes(d.device_id));
+    const tickets = remaining.map(() => crypto.randomUUID());
     if (!testEndpoint) {
       const { data, error } = await db
         .from("commit_alerts")
-        .update({ sending_until: lease })
+        .update({
+          sending_until: lease,
+          receipts: [...(event.receipts ?? []), ...tickets],
+        })
         .eq("owner", owner)
         .eq("key", event.key)
         .eq("sent", false)
@@ -168,43 +180,52 @@ export async function deliver(
       if (!data?.length) continue;
     }
     let sent = false;
-    for (const device of devices) {
+    let retry = false;
+    for (const [i, device] of remaining.entries()) {
       try {
         await webpush.sendNotification(
           device.subscription,
-          JSON.stringify({ message: event.message, key: event.key }),
+          JSON.stringify({
+            message: event.message,
+            key: event.key,
+            receipt: testEndpoint ? undefined : tickets[i],
+            server: Deno.env.get("SUPABASE_URL"),
+          }),
           {
             TTL: 600,
             urgency: eventKey ? "high" : "normal",
             timeout: 10000,
             vapidDetails: {
-              subject:
-                "https://" + new URL(Deno.env.get("SUPABASE_URL")!).hostname,
+              subject: "https://" +
+                new URL(Deno.env.get("SUPABASE_URL")!).hostname,
               publicKey: keys.value.publicKey,
               privateKey: keys.value.privateKey,
             },
           },
         );
         sent = true;
+        accepted.push(device.device_id);
       } catch (err) {
         if (
           [404, 410].includes(
             Number((err as { statusCode?: number }).statusCode),
           )
         ) {
-          await db
+          const expired = await db
             .from("commit_devices")
             .delete()
             .eq("owner", owner)
             .eq("endpoint", device.endpoint);
+          if (expired.error) retry = true;
           if (testEndpoint) throw Error("Push subscription expired.");
-        }
+        } else retry = true;
       }
     }
-    if (sent && !testEndpoint) {
+    if (!testEndpoint) {
+      if (retry) await signal(db, "push");
       const { error } = await db
         .from("commit_alerts")
-        .update({ sent: true })
+        .update({ accepted, sent: !retry && accepted.length > 0 })
         .eq("owner", owner)
         .eq("key", event.key)
         .eq("sending_until", lease);

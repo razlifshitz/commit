@@ -103,3 +103,24 @@ for (const active of [false, true])
       }
     },
   );
+
+test("social push acknowledges display only after showNotification succeeds",async()=>{
+ const handlers={}, calls=[]
+ let fail=false
+ const self={addEventListener:(type,handler)=>handlers[type]=handler,registration:{showNotification:async(_,opts)=>{if(fail)throw Error("blocked");calls.push(opts.data)}}}
+ vm.runInNewContext(readFileSync("public/sw.js","utf8"),{self,fetch:async url=>calls.push(url)})
+ const server="https://example.supabase.co",receipt=crypto.randomUUID()
+ for(const kind of ["comment","commentLike","like","reply","join","joined","accept","reject","cheer","checkin"]){
+ const key="social:"+crypto.randomUUID()+":"+kind+":"+crypto.randomUUID()
+ let result
+ const push=()=>handlers.push({data:{json:()=>({server,receipt,key})},waitUntil:p=>result=p})
+ fail=false
+ push()
+ await result
+ assert.deepEqual(calls.splice(0),["alert/"+key,server+"/functions/v1/commit?displayed="+receipt])
+ fail=true
+ push()
+ await assert.rejects(result,/blocked/)
+ assert.deepEqual(calls,[])
+ }
+})

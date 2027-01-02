@@ -443,6 +443,7 @@ export type Snapshot = {
   friends: {
     id: string;
     name: string;
+    avatar?: string;
     cheers?: ReturnType<typeof receivedCheers>;
     streak: ReturnType<typeof streaks>["personal"];
     goals: ReturnType<typeof progress>;
