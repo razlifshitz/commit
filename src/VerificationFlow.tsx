@@ -1,9 +1,10 @@
 import {ShareFields} from './Activity'
 import type {Share} from '../supabase/functions/_shared/social'
-import { command, isBeta } from "./cloud";
+import { command, isBeta, useAccount } from "./cloud";
 import { stakeMoney } from "./currency";
 import { useEffect, useRef, useState } from "react";
 import {
+  Avatar,
   Button,
   TextField,
   MenuItem,
@@ -49,6 +50,7 @@ export function VerificationFlow({
   onClose,
   onReviews,
 }: Props) {
+  const account = useAccount();
   const goal = state.goals.find((g) => g.id === flow?.goalId);
   const open = state.occurrences.filter(
     (o) => o.goalId === goal?.id && o.status === "active",
@@ -492,13 +494,20 @@ export function VerificationFlow({
                     const dayRecords = records.filter(r => localDate(r.submittedAt, state.timezone) === day);
                     const dayRequests = requests.filter(r => localDate(r.submittedAt, state.timezone) === day);
                     const latest = [...dayRecords, ...dayRequests].sort((a, b) => b.submittedAt - a.submittedAt)[0];
+                    const reviewer = latest.reviewer;
+                    const people = [...(account?.data.friends || []), ...(account?.data.social?.groups.flatMap(g => g.members) || [])];
+                    const matches = people.filter(p => p.name === reviewer);
+                    const person = matches.length && new Set(matches.map(p => p.id)).size === 1 ? matches[0] as { avatar?: string } : undefined;
                     const label = new Intl.DateTimeFormat("en-US", {timeZone: state.timezone, month: "short", day: "numeric", year: "numeric"}).format(latest.submittedAt);
                     return <details className="history-day" key={`${goal.id}-${day}`}>
                       <summary>
                         <span className="history-day-date">{label}</span>
                         <span className="history-day-result">
                           <span className={`history-status history-status-${latest.status}`}>{latest.status}</span>
-
+                          {reviewer && <span className="history-summary-person">
+                            <Avatar src={person?.avatar} alt="" sx={{ width: 20, height: 20, fontSize: 10, bgcolor: "#354128", color: "#d8f878" }}>{Array.from(reviewer)[0]?.toUpperCase()}</Avatar>
+                            <bdi>{reviewer}</bdi>
+                          </span>}
                         </span>
                         <ChevronDown className="history-day-chevron" size={18} aria-hidden="true" />
                       </summary>
