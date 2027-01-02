@@ -1,9 +1,9 @@
-import { ConfirmChange } from "./Safety";
+import { People, PersonHeader } from "./People";
 import { duration } from "./duration";
 import { goalIcon } from "../supabase/functions/_shared/goalIcon";
 import { icons } from "./goalIcons";
 import { Button } from "@mui/material";
-import { Flame, UserPlus, Flag, CheckCircle2, NotebookPen } from "lucide-react";
+import { CheckCircle2, Flag, Flame, NotebookPen } from "lucide-react";
 import { Cheers } from "./Momentum";
 import { useAccount } from "./cloud";
 import { Heart } from "lucide-react";
@@ -11,9 +11,10 @@ import type { BetaData } from "./cloud";
 export function Friends({
   data,
   owner,
-  choose, children,
+  choose,
+  children,
 }: {
-  children?:React.ReactNode;
+  children?: React.ReactNode;
   data: BetaData;
   owner: string;
   choose: (v: string) => void;
@@ -21,7 +22,7 @@ export function Friends({
   const connection = useAccount()!;
   const friends = data.friends;
   const profile = friends.find((f) => f.id === owner);
-  const pending = data.inbox.filter((r) => r.status === "pending");
+
   const events = friends
     .filter((f) => !owner || f.id === owner)
     .flatMap((f) =>
@@ -42,7 +43,7 @@ export function Friends({
             detail: "",
           },
         ];
-        if (g.last)
+        if (g.last) {
           items.push({
             ...base,
             at: g.last,
@@ -50,15 +51,16 @@ export function Friends({
             Icon: CheckCircle2,
             detail: g.done + " completed · " + g.open + " open",
           });
-        if (g.ending)
+        }
+        if (g.ending) {
           items.push({
             ...base,
             at: g.ending.at,
             action: g.ending.quit
               ? "quit"
               : g.open
-                ? "is wrapping up"
-                : "ended",
+              ? "is wrapping up"
+              : "ended",
             Icon: Flag,
             detail: [
               g.ending.reasons.join(", "),
@@ -68,79 +70,28 @@ export function Friends({
               .filter(Boolean)
               .join(" · "),
           });
+        }
         return items;
-      }),
+      })
     )
     .sort((a, b) => b.at - a.at);
   return (
     <section className="friends">
-      <div className="intro">
-        {!data.social&&<p className="eyebrow">ACCOUNTABILITY</p>}
-        <div className="friends-title">
-          {data.social?<h2>Close friends</h2>:<h1>Friends.</h1>}
-          {(data.social||friends.length > 0) && (
-            <Button
-              variant="outlined"
-              startIcon={<UserPlus size={18} />}
-              href="#profile"
-            >
-              Invite
-            </Button>
-          )}
-        </div>
-        <p>
-          Open a friend’s profile to see their goals. Use a group to share only the goals you choose.
-        </p>
-      </div>
-      {children}
-      <Cheers all />
+      {!data.social && children}
+      {!profile && data.social && <People choose={choose} />}
+      {!profile && <Cheers all />}
       {!!friends.length && (
         <>
-          <div className="friends-title">
-            <h2>Your friends · {friends.length}</h2>
-            <Button onClick={() => choose("")} disabled={!owner}>
-              Show all
-            </Button>
-          </div>
-          <div className="friend-grid">
-            {friends.map((f) => {
-              const n = pending.filter((r) => r.ownerId === f.id).length;
-              return (
-                <button
-                  className="person"
-                  key={f.id}
-                  aria-pressed={owner === f.id}
-                  onClick={() => choose(owner === f.id ? "" : f.id)}
-                >
-                  <span>{f.avatar?<img className="commit-photo" alt="" src={f.avatar}/>:f.name[0]}</span>
-                  <div>
-                    <b>
-                      {f.name}
-                      {friends.filter((x) => x.name === f.name).length > 1
-                        ? " · " + f.id.slice(0, 5)
-                        : ""}
-                    </b>
-                    <small>
-                      {f.goals.length} goals ·{" "}
-                      {f.goals.reduce((a, g) => a + g.done, 0)} completed tasks
-                    </small>
-                    {f.streak && (
-                      <small>
-                        Show-up streak · {duration(f.streak.current)}
-                      </small>
-                    )}
-                  </div>
-                  {n > 0 && <strong>{n} to review</strong>}
-                </button>
-              );
-            })}
-          </div>
           {profile && (
             <section aria-label="Friend profile">
-              <div className="friends-title">
-                <h2>{profile.name}’s goals</h2>
-                <Button onClick={() => choose("")}>Close profile</Button>
-              </div>
+              <PersonHeader
+                person={profile}
+                friend
+                back={() =>
+                  history.state?.fromSocial ? history.back() : choose("")}
+                removed={() => choose("")}
+              />
+              <h3>Goals · {profile.goals.length}</h3>
               {profile.streak && (
                 <p className="friend-run">
                   <Flame size={19} /> Show-up streak ·{" "}
@@ -159,21 +110,19 @@ export function Friends({
                         <b>{g.title}</b>
                       </div>
                       <small>
-                        {g.frequency} ·{" "}
-                        {g.ending
-                          ? g.open
-                            ? "Ending"
-                            : "Ended"
+                        {g.frequency} · {g.ending
+                          ? g.open ? "Ending" : "Ended"
                           : g.paused
-                            ? "Paused"
-                            : g.open
-                              ? g.open + " open"
-                              : "No open tasks"}
+                          ? "Paused"
+                          : g.open
+                          ? g.open + " open"
+                          : "No open tasks"}
                       </small>
                       {g.streak && (
                         <small className="friend-run">
-                          Streak · {duration(g.streak.current, g.frequency)} ·
-                          Best {duration(g.streak.best, g.frequency)}
+                          Streak · {duration(g.streak.current, g.frequency)}
+                          {" "}
+                          · Best {duration(g.streak.best, g.frequency)}
                         </small>
                       )}
                       {decided > 0 && (
@@ -184,7 +133,8 @@ export function Friends({
                         />
                       )}
                       <small>
-                        {g.done} completed · {g.missed} missed · {g.excused}{" "}
+                        {g.done} completed · {g.missed} missed · {g.excused}
+                        {" "}
                         excused
                         {decided
                           ? " · " +
@@ -203,8 +153,8 @@ export function Friends({
                   );
                 })}
               </div>
-              <ConfirmChange change={{type:"unfriend",person:profile}} done={()=>choose("")}/>
               {!profile.goals.length && <p className="muted">No goals yet.</p>}
+              {data.social && children}
             </section>
           )}
           <div className="friends-title">
@@ -213,14 +163,19 @@ export function Friends({
           <div className="activity">
             {!events.length && (
               <p className="muted">
-                Your friends’ goal updates will appear here.
+                {profile
+                  ? "No recent activity."
+                  : "Your friends’ goal updates will appear here."}
               </p>
             )}
             {events.map(({ Icon, ...e }) => (
               <article key={e.key + e.action}>
                 <Icon size={20} />
                 <div>
-                  <b>{e.who}</b> {e.action} <b>{e.title}</b>
+                  <bdi>
+                    <b>{e.who}</b>
+                  </bdi>{" "}
+                  {e.action} <b>{e.title}</b>
                   {e.detail && <p>{e.detail}</p>}
                   <small>
                     {new Date(e.at).toLocaleString("en-GB", {
@@ -240,9 +195,10 @@ export function Friends({
                           c.win === e.at &&
                           data.state.lastNow - c.at < 30 * 86400000,
                       );
-                      const limit =
-                        rows.filter((c) => data.state.lastNow - c.at < 86400000)
-                          .length >= 3;
+                      const limit = rows.filter((c) =>
+                        data.state.lastNow - c.at < 86400000
+                      )
+                        .length >= 3;
                       return (
                         <Button
                           className="send-cheer"
@@ -259,14 +215,13 @@ export function Friends({
                               recipient: e.recipient,
                               goal: e.goal,
                               win: e.at,
-                            })
-                          }
+                            })}
                         >
                           {sent
                             ? "Cheered"
                             : limit
-                              ? "3 cheers sent in 24h"
-                              : "Send cheer"}
+                            ? "3 cheers sent in 24h"
+                            : "Send cheer"}
                         </Button>
                       );
                     })()}

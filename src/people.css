@@ -1,0 +1,125 @@
+.social .social-tabs {
+  justify-content: space-between;
+  flex-wrap: nowrap;
+  gap: 3px;
+}
+.social .social-tabs button {
+  position: relative;
+  white-space: nowrap;
+  gap: 4px;
+}
+@media (max-width:460px) {
+  .social .social-title + .social-tabs {
+    margin-top: 24px;
+  }
+  .social .social-tabs button {
+    font-size: clamp(12px,3.45vw,14px);
+  }
+  .social .social-tabs button em {
+    position: absolute;
+    top: -7px;
+    right: 0;
+    font-size: 10px;
+    line-height: 15px;
+    min-width: 15px;
+    padding: 0 3px;
+    text-align: center;
+  }
+}
+.people-page {
+  max-width: 760px;
+  margin: auto;
+}
+.social .people-page h2 {
+  font-size: 20px;
+  line-height: 1.3;
+  letter-spacing: -.02em;
+}
+.people-list section {
+  margin-bottom: 30px;
+}
+.people-page .soc-row {
+  justify-content: space-between;
+}
+.social .people-page .face {
+  background: #343d27;
+  color: #d8f878;
+}
+.people-page .people-row,
+.identity-row,
+.mutual {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.people-row {
+  padding: 14px 0;
+  border-bottom: 1px solid var(--border);
+}
+.social .people-row button:not(.MuiButtonBase-root) {
+  flex: 1;
+  min-width: 0;
+  justify-content: flex-start;
+  gap: 12px;
+  font-size: 16px;
+}
+.people-row button > span:nth-child(2),
+.identity-row > div {
+  flex: 1;
+  min-width: 0;
+}
+.people-row small {
+  margin-top: 4px;
+}
+.people-page .MuiButtonBase-root {
+  min-height: 44px;
+}
+.people-page .MuiButton-outlined {
+  padding: 7px 12px;
+  white-space: nowrap;
+  font-size: 13px;
+}
+.identity-row {
+  margin: 16px 0;
+  flex-wrap: wrap;
+}
+.social .people-page .identity-row .face {
+  width: 60px;
+  height: 60px;
+  font-size: 23px;
+}
+.mutual {
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin-bottom: 20px;
+}
+.mutual a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--lime);
+  text-decoration: none;
+  gap: 4px;
+}
+.social .member-profile section {
+  margin-bottom: 24px;
+}
+.social .member-profile .group-link {
+  color: var(--lime);
+}
+.social .people-page .friend-run {
+  color: var(--lime);
+}
+@media (max-width:365px) {
+  .people-page .people-row,
+  .social .people-row button:not(.MuiButtonBase-root) {
+    gap: 7px;
+  }
+  .social .people-page .identity-row .face {
+    width: 42px;
+    height: 42px;
+  }
+  .people-page .MuiButton-outlined {
+    padding: 6px 8px;
+  }
+}

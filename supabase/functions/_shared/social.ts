@@ -256,6 +256,8 @@ export function groupView(
 export type Circle = ReturnType<typeof groupView>;
 export type FeedPost = Circle["posts"][number];
 export type Social = {
+  incoming?: string[];
+  outgoing?: string[];
   me: string;
   groups: Circle[];
   preview?: {

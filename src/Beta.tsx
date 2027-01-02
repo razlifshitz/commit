@@ -1,4 +1,6 @@
 import { prepareGoogleLogin, consumeGoogleReturn, googleReturn } from './googleLogin';
+import { Partner } from "./Invitation";
+export {Partner};
 import { ConfirmChange } from "./Safety";
 import {Social} from "./Social";
 import {ReviewActions} from "./ReviewActions";
@@ -16,7 +18,7 @@ import {
 import { LoginReturn } from "./LoginReturn";
 import { BellRing } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Button, TextField } from "@mui/material";
+import { Button } from "@mui/material";
 import {
   Account,
   actionBody,
@@ -525,7 +527,7 @@ function SignedApp({
           </h1>
           <p>
             {data.inviter
-              ? "You’ll see each other’s goal titles and progress, including existing goals. Only selected reviewers see evidence and ending explanations. Wallet balances stay private."
+              ? "You’ll see each other’s goal titles and progress, including existing goals. Friendship alone doesn’t share proof or ending explanations. Wallet balances stay private."
               : "This link expired, was used, or belongs to you."}
           </p>
           {data.inviter && (
@@ -576,54 +578,6 @@ function SignedApp({
   );
 }
 export function SignOut(){return <><Button onClick={logout}>Sign out</Button><Button href="/privacy.html">Privacy</Button><ConfirmChange change={{type:"deleteAccount"}}/></>}
-export function Partner() {
-  const { data, busy, send } = useAccount()!;
-  const [note, setNote] = useState("");
-  useEffect(()=>setNote(""),[data.invite]);
-  const link = location.origin + "/?invite=" + data.invite;
-  return (
-    <section className="panel profile-panel">
-      <details open={!!data.invite}><summary>Invite a close friend</summary>
-      <p className="muted">One person can use this link within 24 hours. You’ll see each other’s goal titles and progress, including past goals. For selected goals only, use a group link.</p>
-          {data.invite ? (
-            <>
-              <TextField
-                label="Invitation link"
-                value={link}
-                fullWidth
-                slotProps={{ htmlInput: { readOnly: true } }}
-              />
-              <Button
-                variant="contained"
-                onClick={async () => {
-                  try {
-                    await navigator.clipboard.writeText(link);
-                    setNote("Invitation copied.");
-                  } catch {
-                    setNote("Select the invitation link above and copy it.");
-                  }
-                }}
-              >
-                Copy invitation
-              </Button>
-              <Button disabled={busy} onClick={() => send({ type: "revoke" })}>
-                Revoke invitation
-              </Button>
-            </>
-          ) : (
-            <Button
-              variant="contained"
-              disabled={busy}
-              onClick={() => send({ type: "invite" })}
-            >
-              Create invitation link
-            </Button>
-          )}
-      </details>
-      {note && <p role="status">{note}</p>}
-    </section>
-  );
-}
 export function PartnerReviews({
   initialOwner = "",checkIn,
 }: {

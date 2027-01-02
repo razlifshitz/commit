@@ -9,7 +9,7 @@ import {
   Flame,
   Plus,
   X,
-  Users,
+  ClipboardCheck,
 } from "lucide-react";
 import {
   addDays,
@@ -202,9 +202,8 @@ export function CommitmentToday({
           <Cheers />
 
           {!!pendingReviews && (
-            <Button startIcon={<Users />} onClick={() => go("reviews")}>
-              Review {pendingReviews} incoming{" "}
-              {pendingReviews === 1 ? "request" : "requests"}
+            <Button startIcon={<ClipboardCheck />} onClick={() => go("reviews/pending")}>
+              {pendingReviews} pending {pendingReviews === 1 ? "review" : "reviews"}
             </Button>
           )}
           <div className="ct-heading">

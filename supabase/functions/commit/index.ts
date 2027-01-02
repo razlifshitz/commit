@@ -370,6 +370,35 @@ Deno.serve(async (req) => {
       }
       me = await get(id);
     }
+    if (type === "friend") {
+      const peer = checkId(body.peer);
+      const op = body.operation;
+      if (!["request", "accept", "decline", "cancel"].includes(op)) {
+        throw Error("Unknown friend action.");
+      }
+      const result = await db.rpc("commit_friend_action", {
+        actor: id,
+        peer,
+        operation: op,
+      });
+      if (result.error) {
+        throw Error(
+          "That request is unavailable. Refresh People and try again.",
+        );
+      }
+      if (op === "request" || op === "accept") {
+        const key = (op === "request" ? "request:" : "friend:") + id;
+        const push = deliver(db, peer, now, undefined, key).catch(() =>
+          signal(db, "delivery")
+        );
+        const runtime = (globalThis as typeof globalThis & {
+          EdgeRuntime?: { waitUntil(p: Promise<void>): void };
+        }).EdgeRuntime;
+        if (runtime) runtime.waitUntil(push);
+        else await push;
+      }
+      me = await get(id);
+    }
     if (type === "group") {
       await mutateGroup(db, me, body, now, groups);
       groups = await groupsFor(db, id);
@@ -628,6 +657,7 @@ Deno.serve(async (req) => {
     } else if (
       !removing && ![
         "profilePhoto",
+        "friend",
         "sync",
         "group",
         "sharing",
@@ -654,8 +684,21 @@ Deno.serve(async (req) => {
     const preview = body.join && type === "sync"
       ? await byToken(db, body.join, now)
       : null;
+    const requests = groups.length
+      ? ok(
+        await db.from("commit_friend_requests").select("sender,recipient").or(
+          "sender.eq." + id + ",recipient.eq." + id,
+        ),
+      ) ?? []
+      : [];
     return json({
       social: {
+        incoming: requests.filter((r) => r.recipient === id).map((r) =>
+          r.sender
+        ),
+        outgoing: requests.filter((r) => r.sender === id).map((r) =>
+          r.recipient
+        ),
         me: id,
         groups: project(),
         preview: preview
