@@ -1,12 +1,14 @@
-import { weekStart, localDate } from "../_shared/engine.ts";
+import { avatar } from "./avatar.ts";
+import { signal } from "./safety.ts";
+import { localDate, weekStart } from "../_shared/engine.ts";
 import type { SupabaseClient } from "npm:@supabase/supabase-js@2.121.0";
 import { checkId, DAY } from "../_shared/beta.ts";
 import {
+  type AccountView,
+  type Group,
   interact,
   onlyGroup,
   text,
-  type Group,
-  type AccountView,
 } from "../_shared/social.ts";
 import { deliver } from "./push.ts";
 export function validLink(g: Group, now: number) {
@@ -43,6 +45,8 @@ type Input = Parameters<typeof interact>[3] & {
   approval: boolean;
   member: string;
   goal?: string;
+  avatar?: unknown;
+  previousName?: string;
 };
 export async function mutateGroup(
   db: SupabaseClient,
@@ -73,10 +77,9 @@ export async function mutateGroup(
     if (error) throw Error("Could not create group.");
     return;
   }
-  const g =
-    a === "join"
-      ? await byToken(db, body.token, now)
-      : onlyGroup(groups, body.group);
+  const g = a === "join"
+    ? await byToken(db, body.token, now)
+    : onlyGroup(groups, body.group);
   if (!g) throw Error("This link has expired or was revoked.");
   const d = g.details;
   let recipient: string | undefined,
@@ -97,8 +100,9 @@ export async function mutateGroup(
     const cheers = (d.cheers ?? []).filter((c) => c.week === week);
     const to = body.to;
     if (to !== undefined) {
-      if (!g.members.includes(to) || to === id)
+      if (!g.members.includes(to) || to === id) {
         throw Error("Choose a group member.");
+      }
       const result = await db
         .from("commit_accounts")
         .select("snapshot")
@@ -112,8 +116,9 @@ export async function mutateGroup(
             goal.sharedGroups?.includes(g.id) &&
             !goal.archived,
         )
-      )
+      ) {
         throw Error("This goal is unavailable.");
+      }
       recipient = to;
       action = "is cheering you on in";
     }
@@ -122,13 +127,15 @@ export async function mutateGroup(
       cheers.some(
         (c) => c.author === id && c.recipient === to && c.goal === goal,
       )
-    )
+    ) {
       return;
+    }
     d.cheers = [...cheers, { author: id, recipient: to, week, goal }];
   } else if (a === "readThread") {
     const messages = d.threads[body.post]?.messages ?? [];
-    for (const m of messages)
+    for (const m of messages) {
       if (m.to === id && m.author === body.to) m.read = true;
+    }
   } else if (["like", "comment", "reply"].includes(a)) {
     const { data, error } = await db
       .from("commit_accounts")
@@ -138,17 +145,23 @@ export async function mutateGroup(
     recipient = interact(g, data, id, body, now);
     if (a === "like" && body.comment) event = "commentLike";
     context = ":" + id + ":" + body.post;
-    action =
-      a === "like"
-        ? "liked your " + (body.comment ? "comment in" : "check-in in")
-        : a === "comment"
-          ? "commented on your check-in in"
-          : "sent you a private reply in";
+    action = a === "like"
+      ? "liked your " + (body.comment ? "comment in" : "check-in in")
+      : a === "comment"
+      ? "commented on your check-in in"
+      : "sent you a private reply in";
   } else {
     if (id !== g.owner) throw Error("Only the group admin can do this.");
-    if (a === "accept" || a === "reject") {
-      if (!d.requests.includes(body.member))
+    if (a === "edit") {
+      if (body.previousName !== g.name) {
+        throw Error("The group was renamed. Reopen settings and try again.");
+      }
+      g.name = text(body.name, 48);
+      if (body.avatar !== undefined) d.avatar = avatar(body.avatar);
+    } else if (a === "accept" || a === "reject") {
+      if (!d.requests.includes(body.member)) {
         throw Error("Request unavailable.");
+      }
       d.requests = d.requests.filter((r) => r !== body.member);
       if (a === "accept") {
         g.members.push(body.member);
@@ -164,8 +177,9 @@ export async function mutateGroup(
         !Number.isInteger(body.max) ||
         body.max < 0 ||
         body.max > 1000
-      )
+      ) {
         throw Error("Choose a valid link duration and use limit.");
+      }
       g.token = crypto.randomUUID();
       Object.assign(d, {
         approval: body.approval !== false,
@@ -178,6 +192,7 @@ export async function mutateGroup(
   }
   const result = await table()
     .update({
+      name: g.name,
       revision: g.revision + 1,
       token: g.token,
       members: g.members,
@@ -186,8 +201,9 @@ export async function mutateGroup(
     .eq("id", g.id)
     .eq("revision", g.revision)
     .select("id");
-  if (result.error || !result.data.length)
+  if (result.error || !result.data.length) {
     throw Error("The group changed. Refresh and try again.");
+  }
   if (a === "encourage" && !body.to) {
     await socialAlerts(
       db,
@@ -204,8 +220,8 @@ export async function mutateGroup(
     await socialAlerts(db, now, [
       {
         owner: recipient,
-        key:
-          "social:" + g.id + ":" + event + ":" + crypto.randomUUID() + context,
+        key: "social:" + g.id + ":" + event + ":" + crypto.randomUUID() +
+          context,
         message: me.name + " " + action + " " + g.name + ".",
       },
     ]);
@@ -221,14 +237,14 @@ export async function socialAlerts(
   if (!rows.length) return;
   const { error } = await db.from("commit_alerts").insert(rows);
   if (error) {
-    console.error("Social alert enqueue failed", error.code);
+    await signal(db, "enqueue");
     return;
   }
   const sending = Promise.all(
     rows.map(({ owner, key }) =>
       deliver(db, owner, now, undefined, key).catch(() =>
-        console.error("Social delivery deferred"),
-      ),
+        signal(db, "delivery")
+      )
     ),
   );
   const runtime = (

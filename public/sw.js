@@ -13,6 +13,13 @@ self.addEventListener('push', event => {
   event.waitUntil(self.registration.showNotification('Commit', {
     body: payload.message || 'You have an update.', tag: payload.key,
     icon: '/commit-192.png', data: route
+  }).then(async () => {
+    // A display acknowledgement, never a read receipt or an account credential.
+    if (/^https:\/\/[a-z0-9]+\.supabase\.co$/.test(payload.server) &&
+        /^[a-f0-9-]{36}$/i.test(payload.receipt)) {
+      await fetch(payload.server + '/functions/v1/commit?displayed=' + payload.receipt,
+        { method: 'POST', credentials: 'omit', redirect: 'error' }).catch(() => {})
+    }
   }))
 })
 self.addEventListener('notificationclick', event => {

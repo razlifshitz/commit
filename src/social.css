@@ -792,3 +792,18 @@
     display: none;
   }
 }
+.account-actions { flex-wrap: wrap; }
+.commit-photo { display:block; width:100%; height:100%; border-radius:inherit; object-fit:cover; }
+button.avatar:has(.commit-photo){padding:0}
+.identity-editor {padding:18px 22px 22px; overflow-wrap:anywhere}
+.identity-heading,.identity-preview {display:flex;align-items:center;gap:16px}
+.identity-heading {justify-content:space-between}
+.identity-heading h2 {font-size:22px;margin:0}
+.identity-preview {margin-top:18px}
+.identity-preview>span{display:grid;place-items:center;width:82px;height:82px;flex:none;border-radius:50%;background:#303727;color:var(--lime);font-size:30px;font-weight:700}
+.identity-preview>.group-picture {border-radius:20px}
+.identity-editor p {color:#bdc6b4;font-size:14px;margin:14px 0 22px}
+.identity-editor p[role=alert]{color:#ff9991}
+.identity-editor .MuiButtonBase-root {min-height:44px}
+.membership {margin-top:20px;border-top:1px solid #414838;padding-top:12px}
+.membership h3{font-size:16px;margin:15px 0 4px}

@@ -621,7 +621,7 @@ function App({ store }: { store: ReturnType<typeof useEngine> }) {
                 onClick={() => go("profile")}
                 aria-label="Open profile"
               >
-                {account?.name[0] || "R"}
+                {account?.state.avatar ? <img className="commit-photo" alt="" src={account.state.avatar}/> : account?.name[0] || "R"}
               </button>
             </div>
           </header>

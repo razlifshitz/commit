@@ -266,7 +266,13 @@ export function NotificationSheet({
     actions: ReactNode = primary("Done", close),
     Symbol = Icon,
     tone = "";
-  if (kind === "social") {
+  if (kind === "unassigned") {
+    const stopped = s.goals.find(g => g.id === alertKey.split(":")[1]);
+    heading = stopped ? stopped.title + " ended" : "Goal ended";
+    actions = stopped
+      ? primary("View history", () => historyFor(stopped.id))
+      : primary("View goals", () => go("goals"));
+  } else if (kind === "social") {
     const [, group, action, , actor, ...parts] = alertKey.split(":");
     const circle = data.social?.groups.find((g) => g.id === group);
     const post = circle?.posts.find((p) => p.key === parts.join(":"));
