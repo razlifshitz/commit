@@ -13,6 +13,7 @@ Deno.test("instant review delivery, competing workers, and scheduled recovery", 
     sent: boolean;
     sending_until: string;
   }[] = [];
+  let multiple=false;
   const db = createClient("https://example.invalid", "test", {
     auth: { persistSession: false, autoRefreshToken: false },
     global: {
@@ -21,7 +22,11 @@ Deno.test("instant review delivery, competing workers, and scheduled recovery", 
         const url = new URL(req.url), p = url.searchParams;
         const owner = p.get("owner")?.slice(3);
         if (url.pathname.endsWith("/commit_devices")) {
-          return Response.json([{ subscription: { endpoint: owner } }]);
+          const endpoints=multiple?[owner,"second"]:[owner]
+          return Response.json(endpoints.map(endpoint=>({device_id:endpoint,subscription:{endpoint}})));
+        }
+        if(url.pathname.endsWith("/commit_signal")){
+          return new Response(null,{status:204})
         }
         if (url.pathname.endsWith("/commit_config")) {
           return Response.json({ value: {} });
@@ -106,6 +111,18 @@ Deno.test("instant review delivery, competing workers, and scheduled recovery", 
       type: "exception",
     });
     assert.equal(sent.join(), "a,b,b,owner,b");
+    multiple=true
+    fail=true
+    snapshot.evidence.push({...row,id:"multiple",status:"pending"} as never)
+    await notify(db,account,now,undefined,{...proof,id:"multiple"})
+    const partial=alerts.find(a=>a.key==="owner:multiple"&&a.owner==="b")!
+    assert.equal(partial.sent,false)
+    partial.sending_until=""
+    fail=false
+    const before=sent.length
+    await deliver(db,"b",now+300000)
+    assert.deepEqual(sent.slice(before),["b"])
+    assert.equal(partial.sent,true)
   } finally {
     webpush.sendNotification = original;
     if (env === undefined) Deno.env.delete("SUPABASE_URL");

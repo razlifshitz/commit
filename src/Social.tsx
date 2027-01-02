@@ -1,3 +1,4 @@
+import { Identity } from "./Identity";
 import {
   weekStart,
   localDate,
@@ -53,7 +54,7 @@ function Avatar({ who }: { who: Person }) {
         ],
       }}
     >
-      {Array.from(who.name)[0].toUpperCase()}
+      {who.avatar?<img className="commit-photo" alt="" src={who.avatar}/>:Array.from(who.name)[0].toUpperCase()}
     </span>
   );
 }
@@ -62,7 +63,7 @@ function Badge({ group: g }: { group: Circle }) {
     Icon = kind === "target" ? Users : icons[kind];
   return (
     <span className={"club-icon act-" + kind}>
-      <Icon size={21} />
+      {g.avatar?<img className="commit-photo" alt="" src={g.avatar}/>:<Icon size={21} />}
     </span>
   );
 }
@@ -239,7 +240,7 @@ export function SocialProfile() {
   return (
     <section className="social profile-social">
       <div className="soc-row">
-        <Avatar who={{ name: data.name, id: "" }} />
+        <Avatar who={{ name: data.name, id: "", avatar:data.state.avatar }} />
         <div>
           <h1>{data.name}</h1>
           <small>
@@ -248,6 +249,7 @@ export function SocialProfile() {
           </small>
         </div>
       </div>
+      <Identity/>
       <div className="profile-links">
         {[
           [
@@ -828,6 +830,9 @@ export function Social({
           <div className="soc-row">
             <Badge group={current} />
             <h2 className="club-heading">{current.name}</h2>
+          </div>
+          <div className="soc-row">
+            <Identity key={current.id} group={current}/>
             {current.admin && (
               <Button
                 onClick={() => navigate("invite/" + current.id)}
