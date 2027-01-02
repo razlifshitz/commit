@@ -1,3 +1,4 @@
+import { localAssets } from "./local-assets.mjs";
 // Run with Chrome installed and playwright-core available in the test environment.
 import { createRequire } from "node:module";
 const { chromium } = createRequire(import.meta.url)("playwright-core");
@@ -35,6 +36,15 @@ try {
       attempts = 0;
     await ctx.addInitScript((mode) => {
       Object.defineProperty(navigator, "standalone", { value: true });
+      // Chromium can resume the opener as soon as the sheet closes, even
+      // before Playwright receives "close". Gate reads until explicit resume.
+      if (mode === "suspended" && !location.search.includes("code=")) {
+        const get = Storage.prototype.getItem;
+        Storage.prototype.getItem = function (key) {
+          if (key === "commit-login-result" && !window.testResumed) return null;
+          return get.call(this, key);
+        };
+      }
       if (mode === "queued" || mode === "suspended")
         delete window.BroadcastChannel;
       if (
@@ -65,7 +75,7 @@ try {
       const r = route.request(),
         u = new URL(r.url());
 
-      if (u.origin === origin || u.origin === target) return route.continue();
+      if (u.origin === origin || u.origin === target) return localAssets(route);
       const p = u.pathname;
       if (p.endsWith("/authorize")) {
         attempts++;
@@ -138,6 +148,10 @@ try {
         await sheet.waitForEvent("close", { timeout: 5000 });
       assert.equal(calls, 0);
       await client.send("Page.setWebLifecycleState", { state: "active" });
+      await a.evaluate(() => {
+        window.testResumed = true;
+        window.dispatchEvent(new Event("focus"));
+      });
     }
     if (mode === "retry") {
       await a.getByText(/Sign-in cancelled/).waitFor();

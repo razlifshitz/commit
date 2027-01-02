@@ -1,3 +1,17 @@
+import {
+  socialAlerts,
+  checkInAlerts,
+  byToken,
+  groupsFor,
+  mutateGroup,
+} from "./groups.ts";
+import {
+  groupView,
+  onlyGroup,
+  recordSocial,
+  roster,
+  sharing,
+} from "../_shared/social.ts";
 import { streaks } from "../_shared/streaks.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.121.0";
 import {
@@ -47,7 +61,13 @@ function ok<T>(r: { data: T; error: unknown }) {
   return r.data;
 }
 function version(revision: number, peers: { id: string; revision: number }[]) {
-  return [revision, ...peers.map((p) => p.id + "@" + p.revision)].join(":");
+  return [
+    revision,
+    ...peers
+      .slice()
+      .sort((a, b) => a.id.localeCompare(b.id))
+      .map((p) => p.id + "@" + p.revision),
+  ].join(":");
 }
 async function get(id: string): Promise<Account> {
   const a = ok(await accounts().select().eq("id", id).single()) as Account;
@@ -205,34 +225,49 @@ Deno.serve(async (req) => {
         )
       )
         throw Error("Invalid alert selection.");
-      ok(
-        await db
-          .from("commit_alerts")
-          .update({ read_at: new Date(now).toISOString() })
-          .eq("owner", id)
-          .is("read_at", null)
-          .gte("created", cutoff)
-          .in("key", keys),
-      );
+      const update = db
+        .from("commit_alerts")
+        .update({
+          read_at: body.unread === true ? null : new Date(now).toISOString(),
+        })
+        .eq("owner", id)
+        .gte("created", cutoff)
+        .in("key", keys);
+      ok(await (body.unread === true ? update : update.is("read_at", null)));
       return json({ ok: true });
     }
-    if (type === "sync" && body.version) {
-      const head = ok(
-        await accounts().select("revision,friends").eq("id", id).maybeSingle(),
-      );
-      if (head) {
-        const versions = head.friends.length
-          ? ok(
-              await accounts()
-                .select("id,revision")
-                .in("id", head.friends)
-                .order("id"),
-            )
+    // Skip fetching proof, private conversations and snapshots for unchanged sessions.
+    const groupVersion = (rows: { id: string; revision: number }[]) =>
+      rows.map((g) => "@" + g.id + "-" + g.revision).join("");
+    if (type === "sync" && body.version && !body.join && !body.token) {
+      const [head, summary] = await Promise.all([
+        accounts().select("revision,friends").eq("id", id).maybeSingle(),
+        db
+          .from("commit_groups")
+          .select("id,revision,members")
+          .contains("members", [id])
+          .order("id"),
+      ]);
+      const record = ok(head),
+        memberships = ok(summary) ?? [];
+      if (record) {
+        const ids = [
+          ...new Set([
+            ...record.friends,
+            ...memberships.flatMap((g) => g.members),
+          ]),
+        ].filter((member) => member !== id);
+        const versions = ids.length
+          ? ok(await accounts().select("id,revision").in("id", ids).order("id"))
           : [];
-        if (body.version === version(head.revision, versions || []))
+        if (
+          body.version ===
+          version(record.revision, versions || []) + groupVersion(memberships)
+        )
           return json({ unchanged: true, now, alerts: await alerts() });
       }
     }
+    let groups = await groupsFor(db, id);
     if (type === "sync") {
       const name =
         String(
@@ -278,6 +313,19 @@ Deno.serve(async (req) => {
         );
       me = await get(id);
     }
+    if (type === "group") {
+      await mutateGroup(db, me, body, now, groups);
+      groups = await groupsFor(db, id);
+    }
+    if (type === "sharing") {
+      const goal = me.snapshot.goals.find((g) => g.id === body.goal);
+      if (!goal) throw Error("Goal unavailable.");
+      const ids = sharing(groups, body.groups);
+      if (goal.reviewGroup && !ids.includes(goal.reviewGroup))
+        throw Error("The signed review group must stay selected.");
+      goal.sharedGroups = ids;
+      await save(me, me.snapshot);
+    }
     const peers = me.friends.length
       ? (ok(
           await accounts().select().in("id", me.friends).order("id"),
@@ -285,21 +333,63 @@ Deno.serve(async (req) => {
       : [];
     if (peers.some((p) => !p.friends.includes(id)))
       throw Error("Invalid connection.");
-    const visible = (p: Account) => inbox(p.snapshot, me.name, id, p.partner);
+    const missing = [
+      ...new Set(
+        groups.flatMap((g) => [
+          ...g.members,
+          ...(g.owner === id ? g.details.requests : []),
+        ]),
+      ),
+    ].filter((m) => m !== id && !me.friends.includes(m));
+    const extra = missing.length
+      ? (ok(await accounts().select().in("id", missing)) as Account[])
+      : [];
+    const all = [me, ...peers, ...extra];
+    const owners = all.filter(
+      (p) =>
+        p.id !== id &&
+        (me.friends.includes(p.id) ||
+          groups.some((g) => g.members.includes(p.id))),
+    );
+    const visible = (p: Account) =>
+      inbox(p.snapshot, me.name, id, p.partner).filter((r) => {
+        const row = (
+          r.kind === "proof" ? p.snapshot.evidence : p.snapshot.requests
+        ).find((e) => e.id === r.id)!;
+        const group = p.snapshot.goals.find(
+          (g) => g.id === row.goalId,
+        )?.reviewGroup;
+        return group
+          ? groups.some((g) => g.id === group && g.members.includes(p.id))
+          : me.friends.includes(p.id);
+      });
+    const project = () => groups.map((g) => groupView(g, all, id, now));
     if (type === "photo") {
       const pid = checkId(body.id);
       const owner =
         !body.ownerId && me.snapshot.evidence.some((e) => e.photo?.id === pid)
           ? me
-          : peers.find(
+          : owners.find(
               (p) =>
                 (!body.ownerId || p.id === body.ownerId) &&
-                visible(p).some((e) => e.photo?.id === pid),
+                (visible(p).some((e) => e.photo?.id === pid) ||
+                  project().some((g) =>
+                    g.posts.some(
+                      (post) =>
+                        post.owner === p.id && post.proof?.photo?.id === pid,
+                    ),
+                  )),
             );
       if (!owner) throw Error("Photo unavailable.");
       const link = ok(await files.createSignedUrl(owner.id + "/" + pid, 60));
       if (!link) throw Error("Photo unavailable.");
-      return json({ url: link.signedUrl });
+      // The CLI's Kong DNS name only resolves inside the Docker network.
+      // Never derive the destination of a signed URL from a caller's headers.
+      const signed = new URL(link.signedUrl);
+      if (signed.origin === "http://kong:8000") {
+        signed.host = "127.0.0.1:54321";
+      }
+      return json({ url: signed.href });
     }
     if (type === "subscribe" || type === "unsubscribe") {
       const sub = body.subscription;
@@ -334,12 +424,21 @@ Deno.serve(async (req) => {
     }
     if (type === "cheer") {
       const next = cheer(me, peers, body, now);
-      if (next !== me.snapshot) await save(me, next);
+      if (next !== me.snapshot) {
+        await save(me, next);
+        await socialAlerts(db, now, [
+          {
+            owner: body.recipient,
+            key: "cheer:" + id + ":" + crypto.randomUUID(),
+            message: me.name + " cheered you on!",
+          },
+        ]);
+      }
     } else if (type === "action") {
       const c: Command = body.command;
       const target =
         c.type === "review"
-          ? peers.find(
+          ? owners.find(
               (p) =>
                 p.id === c.ownerId &&
                 visible(p).some(
@@ -349,9 +448,15 @@ Deno.serve(async (req) => {
                 ),
             )
           : me;
-      const selected =
-        c.type === "create" &&
-        (c.draft.verification === "Friend" || c.draft.strictness !== "Strict")
+      const circle =
+        c.type === "create" && c.reviewGroup
+          ? onlyGroup(groups, c.reviewGroup)
+          : null;
+      const selected = circle
+        ? roster(circle, id).map((id) => ({ id, name: circle.name }))
+        : c.type === "create" &&
+            (c.draft.verification === "Friend" ||
+              c.draft.strictness !== "Strict")
           ? selectedReviewers(c.reviewerIds, peers)
           : [];
       if (!target) throw Error("Connect a friend first.");
@@ -385,10 +490,18 @@ Deno.serve(async (req) => {
               me.snapshot,
               c,
               now,
-              selected.map((p) => p.name).join(", ") || null,
+              circle?.name || selected.map((p) => p.name).join(", ") || null,
             );
       if (c.type === "create")
         next.goals.at(-1)!.reviewerIds = selected.map((p) => p.id);
+      const replay =
+        (c.type === "proof" &&
+          me.snapshot.evidence.some((row) => row.id === c.id)) ||
+        (c.type === "complete" &&
+          me.snapshot.occurrences.some(
+            (o) => o.id === c.id && o.status === "completed",
+          ));
+      if (c.type !== "review" && !replay) recordSocial(next, c, groups, id);
       let uploaded = false;
       if (
         bytes &&
@@ -415,10 +528,31 @@ Deno.serve(async (req) => {
           await files.remove([path]);
         throw err;
       }
-      if (c.type === "proof" || c.type === "exception" || c.type === "review") {
+      if (!replay && (c.type === "proof" || c.type === "complete"))
+        await checkInAlerts(db, me, groups, now, c.type + ":" + c.id).catch(
+          () => console.error("Check-in alert enqueue failed"),
+        );
+      if (
+        c.type === "proof" ||
+        c.type === "exception" ||
+        c.type === "review" ||
+        c.type === "quit" ||
+        c.type === "end"
+      ) {
         // Only committed actions can trigger alerts. The scheduled scan recovers
         // interrupted work without making the submission depend on a push provider.
-        const work = notify(db, target, now, undefined, c).catch(() =>
+        const work = notify(
+          db,
+          target,
+          now,
+          undefined,
+          c.type === "end" || c.type === "quit"
+            ? { type: c.type, id: c.id }
+            : (c as Extract<
+                Command,
+                { type: "proof" | "exception" | "review" }
+              >),
+        ).catch(() =>
           console.error("Immediate review notification deferred to scheduler"),
         );
         const runtime = (
@@ -432,6 +566,8 @@ Deno.serve(async (req) => {
     } else if (
       ![
         "sync",
+        "group",
+        "sharing",
         "accept",
         "invite",
         "revoke",
@@ -452,7 +588,22 @@ Deno.serve(async (req) => {
               .maybeSingle(),
           )
         : null;
+    const preview =
+      body.join && type === "sync" ? await byToken(db, body.join, now) : null;
     return json({
+      social: {
+        me: id,
+        groups: project(),
+        preview: preview
+          ? {
+              name: preview.name,
+              count: preview.members.length,
+              approval: preview.details.approval,
+              joined: preview.members.includes(id),
+              requested: preview.details.requests.includes(id),
+            }
+          : undefined,
+      },
       alerts: await alerts(),
       vapid: await setupPush(db),
       state: me.snapshot,
@@ -468,12 +619,12 @@ Deno.serve(async (req) => {
           goals: progress(p.snapshot, id, p.partner, runs),
         };
       }),
-      inbox: peers
+      inbox: owners
         .flatMap((p) =>
           visible(p).map((r) => ({ ...r, ownerId: p.id, ownerName: p.name })),
         )
         .sort((a, b) => b.submittedAt - a.submittedAt),
-      version: version(me.revision, peers),
+      version: version(me.revision, owners) + groupVersion(groups),
       invite: me.expires && Date.parse(me.expires) > now ? me.invite : null,
       inviter: inviter?.name,
     });

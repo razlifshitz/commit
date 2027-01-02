@@ -1,3 +1,4 @@
+import { localAssets } from "./local-assets.mjs";
 import { createRequire } from "node:module";
 const { chromium } = createRequire(import.meta.url)("playwright-core");
 import assert from "node:assert/strict";
@@ -14,6 +15,7 @@ try {
   const page = await context.newPage();
   await page.goto("https://unrelated.invalid/");
   const target = "https://commit-with-friends.vercel.app";
+  await context.route(target + "/**", localAssets);
   const popup = context.waitForEvent("page");
   await page.evaluate(
     (url) => {

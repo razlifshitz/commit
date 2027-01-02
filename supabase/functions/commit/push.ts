@@ -4,13 +4,20 @@ import { type Command, reviewers } from "../_shared/beta.ts";
 import webpush from "npm:web-push@3.6.7";
 import type { SupabaseClient } from "npm:@supabase/supabase-js@2.121.0";
 import type { EngineState } from "../_shared/engine.ts";
-type Account = { id: string; partner: string | null; snapshot: EngineState };
+type Account = {
+  id: string;
+  name?: string;
+  partner: string | null;
+  snapshot: EngineState;
+};
 export async function notify(
   db: SupabaseClient,
   a: Account,
   now: number,
   testEndpoint?: string,
-  action?: Extract<Command, { type: "proof" | "exception" | "review" }>,
+  action?:
+    | Extract<Command, { type: "proof" | "exception" | "review" }>
+    | { type: "end" | "quit"; id: string },
 ) {
   const s = a.snapshot;
   const events: { owner: string; key: string; message: string }[] = [];
@@ -43,12 +50,16 @@ export async function notify(
           : "A commitment is due within two hours.",
       );
     }
+  }
+  if (!action || action.type === "end" || action.type === "quit") {
     for (const goal of s.goals) {
+      if (action && action.id !== goal.id) continue;
       if (goal.ending && now - goal.ending.at < DAY) {
         for (const reviewer of reviewers(goal, a.partner)) {
           add(
             "ending:" + a.id + ":" + goal.id + ":" + goal.ending.at,
-            "A friend ended a goal. See their update in Friends.",
+            (a.name || "A friend") +
+              " ended a goal. See their update in Friends.",
             reviewer,
           );
         }
@@ -61,11 +72,14 @@ export async function notify(
     if (row.status === "pending") {
       if (action?.type === "review") continue;
       const goal = s.goals.find((g) => g.id === row.goalId)!;
-      for (const reviewer of reviewers(goal, a.partner)) {
+      for (const reviewer of row.assigned ?? reviewers(goal, a.partner)) {
         if (row.declined?.includes(reviewer)) continue;
         add(
           a.id + ":" + row.id,
-          "Your friend has a request waiting for review.",
+          (a.name || "Your friend") +
+            ("kind" in row
+              ? " requested an " + row.kind + "."
+              : " sent proof for review."),
           reviewer,
         );
         if (!action && now - row.submittedAt >= 21600000) {
@@ -77,7 +91,8 @@ export async function notify(
         }
       }
     } else if (
-      (!action || action.type === "review") && row.reviewedAt &&
+      (!action || action.type === "review") &&
+      row.reviewedAt &&
       now - row.reviewedAt < DAY
     ) {
       const goal = s.goals.find((g) => g.id === row.goalId);
@@ -104,8 +119,9 @@ export async function deliver(
   eventKey?: string,
 ) {
   const registered = db.from("commit_devices").select().eq("owner", owner);
-  const { data: devices } =
-    await (testEndpoint ? registered.eq("endpoint", testEndpoint) : registered);
+  const { data: devices } = await (testEndpoint
+    ? registered.eq("endpoint", testEndpoint)
+    : registered);
   if (!devices?.length) {
     if (testEndpoint) throw Error("No subscribed device.");
     return;
@@ -121,29 +137,33 @@ export async function deliver(
   }
   const pending = testEndpoint
     ? [
-      {
-        key: crypto.randomUUID(),
-        message: "Notifications are on for Commit.",
-      },
-    ]
+        {
+          key: crypto.randomUUID(),
+          message: "Notifications are on for Commit.",
+        },
+      ]
     : (
-      await db
-        .from("commit_alerts")
-        .select()
-        .eq("owner", owner)
-        .eq("sent", false)
-        .gte("created", new Date(now - 900000).toISOString())
-        .match(eventKey ? { key: eventKey } : {})
-        .limit(10)
-    ).data;
+        await db
+          .from("commit_alerts")
+          .select()
+          .eq("owner", owner)
+          .eq("sent", false)
+          .gte("created", new Date(now - 900000).toISOString())
+          .match(eventKey ? { key: eventKey } : {})
+          .limit(10)
+      ).data;
   for (const event of pending || []) {
     const start = Date.now();
     const lease = new Date(start + 60000).toISOString();
     if (!testEndpoint) {
-      const { data, error } = await db.from("commit_alerts")
+      const { data, error } = await db
+        .from("commit_alerts")
         .update({ sending_until: lease })
-        .eq("owner", owner).eq("key", event.key).eq("sent", false)
-        .lte("sending_until", new Date(start).toISOString()).select("key");
+        .eq("owner", owner)
+        .eq("key", event.key)
+        .eq("sent", false)
+        .lte("sending_until", new Date(start).toISOString())
+        .select("key");
       if (error) throw error;
       if (!data?.length) continue;
     }
@@ -158,8 +178,8 @@ export async function deliver(
             urgency: eventKey ? "high" : "normal",
             timeout: 10000,
             vapidDetails: {
-              subject: "https://" +
-                new URL(Deno.env.get("SUPABASE_URL")!).hostname,
+              subject:
+                "https://" + new URL(Deno.env.get("SUPABASE_URL")!).hostname,
               publicKey: keys.value.publicKey,
               privateKey: keys.value.privateKey,
             },

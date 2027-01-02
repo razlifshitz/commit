@@ -1,3 +1,4 @@
+import {Social} from "./Social";
 import {ReviewActions} from "./ReviewActions";
 import {Snackbar} from "@mui/material";
 import {
@@ -74,10 +75,15 @@ function SignedApp({
     [busy, setBusy] = useState(false);
   const [syncError, setSyncError] = useState("");
   const [offline, setOffline] = useState(!navigator.onLine);
+  const socialDrafts=useRef(new Map<string,string>())
   const version = useRef(""),
     lock = useRef(false),
     subject = useRef("");
   const token = inviteToken();
+  const urlJoin=new URLSearchParams(location.search).get('join')
+  if(urlJoin&&/^[a-f0-9-]{36}$/i.test(urlJoin))sessionStorage.setItem('commit-join',urlJoin)
+  const join=sessionStorage.getItem('commit-join')
+  function exitJoin(requested=false){sessionStorage.removeItem('commit-join');history.replaceState({},'',requested?'/#reviews/groups/requested':'/#reviews/groups');location.reload()}
   const [waiting, setWaiting] = useState(appleMobile && pendingLogin());
   const loginWindow = useRef<Window | null>(null);
   const exchanging = useRef(false);
@@ -205,29 +211,31 @@ function SignedApp({
       window.removeEventListener("message", message);
     };
   }, [waiting, user]);
-  async function markRead(keys: string[]) {
+  async function markRead(keys: string[], unread=false) {
     const uid = subject.current;
     try {
       for (let i = 0; i < keys.length; i += 80) {
-        if (uid !== subject.current) return;
+        if (uid !== subject.current) return false;
         const part = keys.slice(i, i + 80);
-        await api({ type: "readAlerts", keys: part });
-        if (uid !== subject.current) return;
+        await api({ type: "readAlerts", keys: part, unread });
+        if (uid !== subject.current) return false;
         setData(
           (d) =>
             d && {
               ...d,
               alerts: d.alerts?.map((a) =>
                 part.includes(a.key)
-                  ? { ...a, read_at: new Date().toISOString() }
+                  ? { ...a, read_at: unread ? null : new Date().toISOString() }
                   : a,
               ),
             },
         );
       }
+      return true;
     } catch {
       if (uid === subject.current)
-        setError("Couldn’t mark notifications as read. Please try again.");
+        setError("Couldn’t update notifications. Please try again.");
+      return false;
     }
   }
   async function send(body: object, silent = false) {
@@ -305,7 +313,7 @@ function SignedApp({
         setSyncError("");
         setError("");
         version.current = "";
-        pendingImages.clear();
+        pendingImages.clear();socialDrafts.current.clear();
       }
       if (uid && appleMobile) {
         markLogin(false);
@@ -319,7 +327,7 @@ function SignedApp({
     if (!user) return;
     const refresh = () => {
       if (!document.hidden)
-        void send({ type: "sync", token, version: version.current }, true);
+        void send({ type: "sync", token, join, version: version.current }, true);
     };
     refresh();
     const reconnect = () => {
@@ -345,7 +353,7 @@ function SignedApp({
       window.removeEventListener("focus", refresh);
       document.removeEventListener("visibilitychange", refresh);
     };
-  }, [user, token]);
+  }, [user, token,join]);
   const [prepared, setPrepared] = useState("");
   const preparing = useRef(false);
   const direct = appleMobile && installed;
@@ -415,7 +423,7 @@ function SignedApp({
           <span className="brand">commit.</span>
           <h1>Show up for yourself.</h1>
           <p>
-            {token
+            {join?"Sign in to preview your group invitation.":token
               ? "Sign in to view your friend’s invitation."
               : "Set a goal, build a streak and ask a friend to hold you accountable."}
           </p>
@@ -472,6 +480,14 @@ function SignedApp({
       return false;
     }
   };
+  if(join){
+    const g=data.social?.preview
+    return <main className="beta-gate"><section className="panel"><span className="brand">commit.</span>
+      <h1>{g?.name??'Invitation unavailable'}</h1>
+      {g?<><p>Private group · {g.count} members</p><p>Share the goals you choose, or just cheer people on. Joining adds no commitments.</p>
+      {g.requested?<p>Waiting for admin approval.</p>:!g.joined&&<Button variant="contained" disabled={busy} onClick={async()=>{if(await send({type:'group',action:'join',token:join}))exitJoin(g.approval)}}>{g.approval?'Request to join':'Join group'}</Button>}</>:<p>The link expired, was revoked or reached its limit.</p>}
+      <Button onClick={()=>exitJoin()}>{g?.joined?'View groups':'Back to Commit'}</Button>{error&&<p role="alert">{error}</p>}</section></main>
+  }
   if (token)
     return (
       <main className="beta-gate">
@@ -509,7 +525,7 @@ function SignedApp({
       </main>
     );
   return (
-    <Account.Provider key={user} value={{ data, send, busy: busy || offline, markRead }}>
+    <Account.Provider key={user} value={{ data, send,error,socialDrafts:socialDrafts.current, busy: busy || offline, markRead }}>
       {(offline || syncError) && (
         <div className="sync-warning" role="status">
           <span>
@@ -534,6 +550,7 @@ function SignedApp({
     </Account.Provider>
   );
 }
+export function SignOut(){return <Button onClick={logout}>Sign out</Button>}
 export function Partner() {
   const { data, busy, send } = useAccount()!;
   const [note, setNote] = useState("");
@@ -541,22 +558,8 @@ export function Partner() {
   const link = location.origin + "/?invite=" + data.invite;
   return (
     <section className="panel profile-panel">
-      <h2>
-        {data.friends.length > 1
-          ? data.friends.length + " connected friends"
-          : data.partner
-            ? "Connected with " + data.partner
-            : "Choose your accountability friend"}
-      </h2>
-      {data.friends.length > 0 && <Button href="#reviews">View friends</Button>}
-      {
-        <>
-          <p className="muted">
-            Send a private link to one trusted friend. The first person to
-            accept can see your goal titles and progress, including past goals.
-            Only selected reviewers see proof and ending explanations. The link
-            expires in 24 hours.
-          </p>
+      <details open={!!data.invite}><summary>Invite a close friend</summary>
+      <p className="muted">One person can use this link within 24 hours. You’ll see each other’s goal titles and progress, including past goals. For selected goals only, use a group link.</p>
           {data.invite ? (
             <>
               <TextField
@@ -591,22 +594,21 @@ export function Partner() {
               Create invitation link
             </Button>
           )}
-        </>
-      }
+      </details>
       {note && <p role="status">{note}</p>}
-      <Button onClick={logout}>Sign out</Button>
     </section>
   );
 }
 export function PartnerReviews({
-  initialOwner = "",
+  initialOwner = "",checkIn,
 }: {
-  initialOwner?: string;
+  initialOwner?: string;checkIn:(goal:import("./engine").GoalView)=>void;
 }) {
   const {data}=useAccount()!
   const [receipt,setReceipt]=useState("")
   const [history,setHistory]=useState(false)
-  const [owner, choose] = useState(initialOwner);
+  const [owner, choose] = useState(data.friends.some(f=>f.id===initialOwner)?initialOwner:"");
+  const Frame=data.social?Social:Friends;
   const items = data.inbox.filter(
     (r) =>
       (!owner || r.ownerId === owner) && (history || r.status === "pending"),
@@ -619,8 +621,8 @@ export function PartnerReviews({
     });
   return (
     <>
-      <Friends data={data} owner={owner} choose={choose}>
-      {!data.partner ? (
+      <Frame checkIn={checkIn} data={data} route={initialOwner} owner={owner} choose={choose}>
+      {!data.partner && !data.social ? (
         <Partner />
       ) : (
         <>
@@ -669,7 +671,7 @@ export function PartnerReviews({
           </div>
         </>
       )}
-      </Friends>
+      </Frame>
       <Snackbar anchorOrigin={{vertical:"top",horizontal:"center"}} open={!!receipt} message={receipt} onClose={()=>setReceipt("")} autoHideDuration={5000}/>
     </>
   );

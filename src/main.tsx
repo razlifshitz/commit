@@ -1,3 +1,6 @@
+import {SocialProfile} from "./Social"
+import {ShareFields} from './Activity'
+import type {Share} from '../supabase/functions/_shared/social'
 import { NotificationCenter, NotificationSheet } from "./NotificationCenter";
 import { completionTime } from "./engine";
 import {
@@ -15,7 +18,7 @@ import {
   type Ink,
   type Manage,
 } from "../supabase/functions/_shared/lifecycle";
-import { Beta, Partner, PartnerReviews, Notifications } from "./Beta";
+import { Beta, SignOut, Partner, PartnerReviews, Notifications } from "./Beta";
 import { command, useAccount, isBeta } from "./cloud";
 import { money, stakeMoney } from "./currency";
 import { Insights, StreakCard } from "./Insights";
@@ -110,12 +113,14 @@ function App({ store }: { store: ReturnType<typeof useEngine> }) {
     [role, setRole] = useState("Owner");
   const [request, setRequest] = useState<Manage | null>(null),
     [menu, setMenu] = useState(false);
+  const [sharing,setSharing]=useState<Share>()
   const [action, setAction] = useState<{
       id: string;
       expectedStake?: number;
       type: "pause" | "resume" | "complete";
     } | null>(null),
     [acting, setActing] = useState(false);
+  React.useEffect(()=>setSharing(undefined),[action?.id])
   React.useEffect(() => {
     const update = () => {
       setPage(location.hash.slice(1) || "today");
@@ -243,11 +248,11 @@ function App({ store }: { store: ReturnType<typeof useEngine> }) {
       choice,
     });
   const disabled = !ready || !!connection?.busy;
-  const create = async (draft: GoalInput, ink: Ink, reviewerIds?: string[]) => {
+  const create = async (draft: GoalInput, ink: Ink, reviewerIds?: string[],reviewGroup?:string,sharedGroups?:string[]) => {
     const id = crypto.randomUUID();
     const ok = await transact(
       command(
-        { type: "create", id, draft, ink, reviewerIds, editId: edit?.id },
+        { type: "create", id, draft, ink, reviewerIds,reviewGroup,sharedGroups, editId: edit?.id },
         (s) => signGoal(s, draft, clockNow(s), id, ink, edit?.id),
       ),
     );
@@ -265,7 +270,7 @@ function App({ store }: { store: ReturnType<typeof useEngine> }) {
     if (!action || acting) return;
     setActing(true);
     const ok = await transact(
-      command(action, (s) =>
+      command({...action,share:sharing}, (s) =>
         action.type === "complete"
           ? releaseOccurrence(s, action.id, clockNow(s), "self")
           : changeGoal(
@@ -592,11 +597,11 @@ function App({ store }: { store: ReturnType<typeof useEngine> }) {
               </button>}
               <Button
                 className="review-header"
-                onClick={() => go("reviews")}
+                onClick={() => go(account&&pendingReviews?"reviews/pending":"reviews")}
                 aria-label={`Friends and review center, ${pendingReviews} pending`}
               >
-                {account ? "Friends" : "Reviews"}
-                {pendingReviews ? ` (${pendingReviews})` : ""}
+                {account?"Friends":"Reviews"}
+                {!!pendingReviews&&<small>{pendingReviews} {pendingReviews===1?"review":"reviews"}</small>}
               </Button>
               <IconButton
                 className={account?"notification-bell":""}
@@ -946,7 +951,7 @@ function App({ store }: { store: ReturnType<typeof useEngine> }) {
               <DesignLibrary navigate={go} />
             ) : page === "reviews" || page.startsWith("reviews/") ? (
               account ? (
-                <PartnerReviews initialOwner={page.split("/")[1]} />
+                <PartnerReviews checkIn={startTask} key={page} initialOwner={page.split("/").slice(1).join("/")} />
               ) : (
                 <ReviewCenter
                   state={state}
@@ -983,11 +988,8 @@ function App({ store }: { store: ReturnType<typeof useEngine> }) {
             ) : page === "profile" ? (
               account ? (
                 <>
-                  {intro(
-                    "YOUR ACCOUNT",
-                    "Hey, " + account.name,
-                    "Google sign-in · " + (showWallet?"Virtual ILS · ":"") + state.timezone,
-                  )}
+                  <div className="account-wrap"><SocialProfile/>
+                  <Partner />
                   <Notifications />
                   <section className="panel planning-settings">
                     <h2>Planning reminders</h2>
@@ -1019,8 +1021,8 @@ function App({ store }: { store: ReturnType<typeof useEngine> }) {
                       />
                     ))}
                   </section>
-                  <Partner />
-                  {showWallet&&<Button onClick={() => go("wallet")}>View wallet</Button>}
+
+                  <div className="account-actions">{showWallet&&<Button onClick={() => go("wallet")}>View wallet</Button>}<SignOut/></div></div>
                 </>
               ) : (
                 <>
@@ -1338,11 +1340,8 @@ function App({ store }: { store: ReturnType<typeof useEngine> }) {
                 ? "No new occurrences will be generated while paused. Existing deadlines still apply."
                 : "Scheduling resumes from the current day or week. Paused dates will not be backfilled. Existing occurrences will not be duplicated."}
           </p>
-          {error && (
-            <p className="form-error" role="alert">
-              {error}
-            </p>
-          )}
+          {action?.type==='complete'&&<ShareFields goal={state.goals.find(g=>g.id===state.occurrences.find(o=>o.id===action.id)?.goalId)} value={sharing} onChange={setSharing}/>}
+          {error && <p className="form-error" role="alert">{error}</p>}
         </DialogContent>
         <DialogActions>
           <Button disabled={acting} onClick={() => setAction(null)}>

@@ -74,10 +74,10 @@ export function Friends({
   return (
     <section className="friends">
       <div className="intro">
-        <p className="eyebrow">ACCOUNTABILITY</p>
+        {!data.social&&<p className="eyebrow">ACCOUNTABILITY</p>}
         <div className="friends-title">
-          <h1>Friends.</h1>
-          {friends.length > 0 && (
+          {data.social?<h2>Close friends</h2>:<h1>Friends.</h1>}
+          {(data.social||friends.length > 0) && (
             <Button
               variant="outlined"
               startIcon={<UserPlus size={18} />}
@@ -88,8 +88,7 @@ export function Friends({
           )}
         </div>
         <p>
-          Open a friend’s profile to see their goals. Only selected reviewers
-          can see proof and ending explanations.
+          Open a friend’s profile to see their goals. Use a group to share only the goals you choose.
         </p>
       </div>
       {children}

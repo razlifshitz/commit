@@ -1,3 +1,5 @@
+import {ShareFields} from './Activity'
+import type {Share} from '../supabase/functions/_shared/social'
 import { command, isBeta } from "./cloud";
 import { stakeMoney } from "./currency";
 import { useEffect, useRef, useState } from "react";
@@ -65,6 +67,7 @@ export function VerificationFlow({
       open[0]?.id ||
       "",
   );
+  const [share,setShare]=useState<Share>()
   const [text, setText] = useState(""),
     [photo, setPhoto] = useState<PhotoRef | undefined>(),
     [requestKind, setRequestKind] = useState<"excuse" | "extension">("excuse"),
@@ -155,7 +158,7 @@ export function VerificationFlow({
         command(
           {
             type: flow?.kind === "exception" ? "exception" : "proof",
-            occurrence: selected,
+            occurrence: selected,share,
             text,
             photo,
             kind: requestKind,
@@ -356,6 +359,7 @@ export function VerificationFlow({
                           </p>
                         </div>
                       )}
+                      <ShareFields goal={goal} value={share} onChange={setShare}/>
                       {goal.verification === "Friend" && (
                         <div className="contract">
                           Reviewers · {goal.friend}. One approval completes this

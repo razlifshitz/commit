@@ -1,7 +1,11 @@
-import {ReviewActions} from "./ReviewActions";
+import { ReviewActions } from "./ReviewActions";
 import { useState, type ReactNode } from "react";
 import { Button, IconButton, Drawer, TextField } from "@mui/material";
 import {
+  Heart,
+  MessageCircle,
+  LockKeyhole,
+  UsersRound,
   Bell,
   CalendarDays,
   Camera,
@@ -55,7 +59,7 @@ function details(data: BetaData, key: string, fallback: string) {
       : o.id === key.replace(/:\d+:(30|120)$/, ""),
   );
   const goal = s.goals.find((g) => g.id === (row?.goalId ?? slot?.goalId));
-  const friend = ["friend", "ending"].includes(kind)
+  const friend = ["friend", "ending", "cheer"].includes(kind)
     ? data.friends.find((f) => f.id === id)
     : undefined;
   const ended =
@@ -65,7 +69,23 @@ function details(data: BetaData, key: string, fallback: string) {
   );
   let Icon: LucideIcon = Bell,
     message = fallback;
-  if (row && goal) {
+  if (kind === "social") {
+    const postKey = key.split(":").slice(5).join(":");
+    const post = data.social?.groups
+      .find((g) => g.id === id)
+      ?.posts.find((p) => p.key === postKey);
+    if (post)
+      message =
+        fallback + " " + post.title + " · " + dayLabel(post.at, s.timezone);
+    Icon =
+      goalId === "like" || goalId === "commentLike"
+        ? Heart
+        : goalId === "reply"
+          ? LockKeyhole
+          : goalId === "comment"
+            ? MessageCircle
+            : UsersRound;
+  } else if (row && goal) {
     Icon =
       row.status === "rejected"
         ? CircleX
@@ -114,6 +134,7 @@ export function NotificationCenter({
     today = localDate(data.state.lastNow, zone);
   const groups = ["Today", "Yesterday", "Earlier"];
   const [saving, setSaving] = useState(false);
+  const [undo, setUndo] = useState<string[]>([]);
   return (
     <section className="alerts">
       <IconButton aria-label="Back" onClick={back}>
@@ -125,12 +146,25 @@ export function NotificationCenter({
           disabled={saving || !unread.length}
           onClick={async () => {
             setSaving(true);
-            await markRead(unread.map((a) => a.key));
+            const keys = unread.map((a) => a.key);
+            if (await markRead(keys)) setUndo(keys);
             setSaving(false);
           }}
         >
           Mark all as read
         </Button>
+        {!!undo.length && (
+          <Button
+            disabled={saving}
+            onClick={async () => {
+              setSaving(true);
+              if (await markRead(undo, true)) setUndo([]);
+              setSaving(false);
+            }}
+          >
+            Undo
+          </Button>
+        )}
       </div>
       {!alerts.length && (
         <p className="muted">No notifications in the last 30 days.</p>
@@ -193,7 +227,7 @@ export function NotificationSheet({
 }: Props) {
   const { data, send, busy } = useAccount()!;
   const [expanded, setExpanded] = useState(false),
-    [receipt,setReceipt]=useState("");
+    [receipt, setReceipt] = useState("");
   const s = data.state,
     z = s.timezone,
     today = localDate(s.lastNow, z);
@@ -232,7 +266,55 @@ export function NotificationSheet({
     actions: ReactNode = primary("Done", close),
     Symbol = Icon,
     tone = "";
-  if (row && goal && slot) {
+  if (kind === "social") {
+    const [, group, action, , actor, ...parts] = alertKey.split(":");
+    const circle = data.social?.groups.find((g) => g.id === group);
+    const post = circle?.posts.find((p) => p.key === parts.join(":"));
+    const destination =
+      action === "reply"
+        ? "private"
+        : action === "like"
+          ? "fans"
+          : action === "commentLike" || action === "comment"
+            ? "comments"
+            : "post";
+    heading = post?.title || circle?.name || "Friends";
+    if (post && actor) {
+      body = (
+        <p>
+          {circle?.name} ·{" "}
+          {destination === "private"
+            ? "Private conversation"
+            : "Group check-in"}
+        </p>
+      );
+      actions = primary(
+        {
+          private: "Open conversation",
+          fans: "See who liked it",
+          comments: "View comments",
+          post: "View check-in",
+        }[destination],
+        () =>
+          go(
+            "reviews/group/" +
+              group +
+              "/" +
+              destination +
+              "/" +
+              actor +
+              "/" +
+              post.key,
+          ),
+      );
+    } else if (action === "join" && circle?.admin)
+      actions = primary("Manage requests", () => go("reviews/invite/" + group));
+    else if (action === "reply" && !parts.length)
+      actions = primary("View replies", () => go("reviews/replies"));
+    else if (circle)
+      actions = primary("Open group", () => go("reviews/group/" + group));
+    else actions = primary("View groups", () => go("reviews/groups"));
+  } else if (row && goal && slot) {
     const ok = row.status === "accepted" || row.status === "approved",
       rejected = row.status === "rejected";
     const proof = "text" in row;
@@ -384,7 +466,9 @@ export function NotificationSheet({
                 ? "Resubmit proof"
                 : goal.verification === "Self"
                   ? "Confirm completion"
-                  : goal.evidence==="Written evidence"?"Write proof":"Add photo",
+                  : goal.evidence === "Written evidence"
+                    ? "Write proof"
+                    : "Add photo",
               () => submit(slot),
             )
           : primary(ok && proof ? "Awesome!" : "Done", close)}
@@ -404,10 +488,14 @@ export function NotificationSheet({
           Submitted {when(review.submittedAt)} · Due {when(review.deadline)}
         </small>
         {review.newDueAt && <p>Requested deadline · {when(review.newDueAt)}</p>}
-        {review.status==="pending"? <ReviewActions key={review.id} item={review} done={setReceipt}/>:<p role="status">{receipt||"Review status · "+review.status}</p>}
+        {review.status === "pending" ? (
+          <ReviewActions key={review.id} item={review} done={setReceipt} />
+        ) : (
+          <p role="status">{receipt || "Review status · " + review.status}</p>
+        )}
       </>
-    )
-    if(review.status!=="pending") actions=primary("Done",close)
+    );
+    if (review.status !== "pending") actions = primary("Done", close);
   } else if (kind.startsWith("plan-")) {
     heading = message;
     const pick = focus(s);
@@ -431,7 +519,9 @@ export function NotificationSheet({
               >
                 {pick.task.verification === "Self"
                   ? "Check in"
-                  : pick.task.goal.evidence==="Written evidence"?"Write proof":"Add photo"}
+                  : pick.task.goal.evidence === "Written evidence"
+                    ? "Write proof"
+                    : "Add photo"}
               </Button>
             )}
           </div>
@@ -468,6 +558,17 @@ export function NotificationSheet({
       </>
     );
     actions = primary("View Today", () => go("today"));
+  } else if (
+    kind === "ending" &&
+    !friend &&
+    data.social?.groups.some((g) =>
+      g.members.some((m) => m.id === alertKey.split(":")[1]),
+    )
+  ) {
+    heading = "Goal ended";
+    actions = primary("View profile", () =>
+      go("reviews/member/" + alertKey.split(":")[1]),
+    );
   } else if (friend) {
     heading = ended?.title ?? friend.name;
     body = ended ? (
@@ -504,7 +605,9 @@ export function NotificationSheet({
           ? primary(
               goal.verification === "Self"
                 ? "Confirm completion"
-                : goal.evidence==="Written evidence"?"Write proof":"Add photo",
+                : goal.evidence === "Written evidence"
+                  ? "Write proof"
+                  : "Add photo",
               () => submit(slot),
             )
           : primary("Done", close)}
