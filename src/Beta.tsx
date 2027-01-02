@@ -1,3 +1,4 @@
+import { prepareGoogleLogin, consumeGoogleReturn, googleReturn } from './googleLogin';
 import { ConfirmChange } from "./Safety";
 import {Social} from "./Social";
 import {ReviewActions} from "./ReviewActions";
@@ -103,7 +104,9 @@ function SignedApp({
     setBusy(true);
     setError("");
     try {
-      const result = await cloud!.auth.exchangeCodeForSession(value);
+      const result = value.startsWith('google.')
+        ? await cloud!.auth.signInWithIdToken({ provider: 'google', ...consumeGoogleReturn(value) })
+        : await cloud!.auth.exchangeCodeForSession(value);
       if (result.error || !result.data.session) throw Error();
       markLogin(false);
 
@@ -117,6 +120,9 @@ function SignedApp({
       setBusy(false);
     }
   }
+  useEffect(() => {
+    if (googleReturn && !returnCode) void finish(googleReturn);
+  }, []);
   useEffect(() => {
     if (!waiting || user) return;
     const channel =
@@ -391,16 +397,7 @@ function SignedApp({
     if (preparing.current) return;
     preparing.current = true;
     try {
-      const { data, error } = await cloud!.auth.signInWithOAuth({
-        provider: "google",
-        options: {
-          redirectTo: location.origin + "/",
-          skipBrowserRedirect: true,
-        },
-      });
-      if (error || !data.url)
-        throw Error("Could not prepare Google sign-in. Please retry.");
-      setPrepared(data.url);
+      setPrepared(await prepareGoogleLogin());
     } catch (err) {
       setError((err as Error).message);
     } finally {
@@ -434,12 +431,9 @@ function SignedApp({
     setBusy(true);
     setError("");
     try {
-      if (appleMobile) markLogin(true);
-      const { error } = await cloud!.auth.signInWithOAuth({
-        provider: "google",
-        options: { redirectTo: location.origin + "/" },
-      });
-      if (error) throw error;
+      const url = await prepareGoogleLogin();
+      markLogin(true);
+      location.assign(url);
     } catch (err) {
       if (appleMobile) markLogin(false);
       setError((err as Error).message);
