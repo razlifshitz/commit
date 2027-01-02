@@ -40,6 +40,7 @@ function Portrait({ person }: { person: Person }) {
 export function FriendAction({ person }: { person: Person }) {
   const { data, busy, send, error } = useAccount()!;
   const [open, show] = useState(false), [failed, fail] = useState(false);
+  const [working, setWorking] = useState("");
   const incoming = data.social?.incoming?.includes(person.id);
   const outgoing = data.social?.outgoing?.includes(person.id);
   const action = outgoing ? "cancel" : incoming ? "accept" : "request";
@@ -50,9 +51,11 @@ export function FriendAction({ person }: { person: Person }) {
     : "Send request";
   async function run(op: string) {
     fail(false);
+    setWorking(op);
     if (await send({ type: "friend", peer: person.id, operation: op })) {
       show(false);
     } else fail(true);
+    setWorking("");
   }
   return (
     <>
@@ -102,6 +105,17 @@ export function FriendAction({ person }: { person: Person }) {
                 reviewer.
               </>
             )}
+          {working && (
+            <p role="status">
+              {working === "request"
+                ? "Sending…"
+                : working === "decline"
+                ? "Declining…"
+                : working === "cancel"
+                ? "Cancelling…"
+                : "Accepting…"}
+            </p>
+          )}
           {failed && (
             <p role="alert">{error || "Refresh People and try again."}</p>
           )}
