@@ -10,7 +10,6 @@ import {
 } from "@mui/material";
 import {
   ArrowLeft,
-  Check,
   ChevronRight,
   Ellipsis,
   UserPlus,
@@ -185,13 +184,7 @@ export function PersonHeader(
           <h2>
             <bdi>{person.name}</bdi>
           </h2>
-          {friend
-            ? (
-              <span className="friend-label">
-                <Check size={15} />Friends
-              </span>
-            )
-            : <small>Group member</small>}
+          {!friend && <small>Group member</small>}
         </div>
         {!friend && <FriendAction person={person} />}
       </div>
@@ -281,10 +274,7 @@ export function People({ choose }: { choose: (id: string) => void }) {
             <button onClick={() => choose(f.id)}>
               <Portrait person={f} />
               <span>
-                <bdi>{f.name}</bdi>{" "}
-                <span className="friend-label">
-                  <Check size={14} />Friends
-                </span>
+                <bdi>{f.name}</bdi>
                 <small>
                   {f.goals.length} {f.goals.length === 1 ? "goal" : "goals"} ·
                   {" "}

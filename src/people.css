@@ -71,15 +71,6 @@
 .people-row small {
   margin-top: 4px;
 }
-.people-page .friend-label {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  color: #d8f878;
-  font-size: 13px;
-  font-weight: 600;
-  vertical-align: middle;
-}
 .people-page .MuiButtonBase-root {
   min-height: 44px;
 }
