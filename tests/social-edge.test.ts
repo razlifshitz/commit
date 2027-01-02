@@ -78,6 +78,7 @@ Deno.test(
           Object.assign(rows[0], await req.json());
         return Response.json(rows);
       }
+      if(u.pathname.endsWith("commit_friend_requests"))return Response.json([]);
       assert(u.pathname.endsWith("commit_accounts"));
       if (req.method === "POST") return new Response(null, { status: 201 });
       const ids = u.searchParams.get("id")!;

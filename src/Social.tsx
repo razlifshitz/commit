@@ -1,3 +1,4 @@
+import {PersonHeader} from "./People";
 import { Identity } from "./Identity";
 import {
   weekStart,
@@ -253,7 +254,7 @@ export function SocialProfile() {
       <div className="profile-links">
         {[
           [
-            data.friends.length === 1 ? "Close friend" : "Close friends",
+            data.friends.length === 1 ? "Friend" : "Friends",
             data.friends.length,
             "people",
           ],
@@ -312,7 +313,7 @@ export function Social({
   const tab =
     start === "pending"
       ? "Reviews"
-      : start === "people" || owner
+      : start === "people" || start==="member" || owner
         ? "People"
         : start === "new" || start === "groups" || start === "invite"
           ? "Groups"
@@ -392,7 +393,8 @@ export function Social({
     );
   }
   function profile(id: string) {
-    navigate("member/" + id);
+    if(id===me){ location.hash="profile";return }
+    navigate(data.friends.some(f=>f.id===id)?id:"member/"+id);
     open(undefined);
   }
   const act = async (p: FeedPost, action: string, params: object = {}) => {
@@ -489,9 +491,7 @@ export function Social({
     <div className="social-block">
       <div className="soc-row">
         <h3>My groups</h3>
-        <Button onClick={() => jump("People")}>
-          Close friends · {data.friends.length}
-        </Button>
+
       </div>
       {gid === "requested" && (
         <p role="status">
@@ -695,19 +695,19 @@ export function Social({
   }
   const visible = current ? current.posts : posts;
   const peer = layer?.peer;
-  const content = person ? (
-    <div className="social-block">
-      <button
-        onClick={() =>
-          history.state?.fromSocial ? history.back() : jump("Feed")
-        }
-      >
-        <ArrowLeft /> Back
-      </button>
-      <div className="soc-row">
-        <Avatar who={who(person)} />
-        <h2>{personName(person)}</h2>
-      </div>
+  const selectedFriend=data.friends.find(f=>f.id===(owner||person))
+  const recent=posts.filter(p=>p.owner===(owner||person)).slice(0,5)
+  const checkIns=recent.length>0&&<><h3>Recent check-ins</h3>{recent.map(p=>
+     <button className="club-row" key={p.key+p.group} onClick={()=>sheet(p,"comments")}>
+       {p.title} · {group(p.group).name} <small>{ago(p.at)}</small>
+     </button>)}</>;
+  const content = selectedFriend ? (
+    <Friends data={data} owner={selectedFriend.id} choose={()=>jump("People")}>{checkIns}</Friends>
+  ) : person && !groups.some(g=>g.members.some(m=>m.id===person)) ? (
+    <div><p>This profile is no longer available.</p><Button onClick={()=>jump("People")}>Back to People</Button></div>
+  ) : person ? (
+    <div className="member-profile">
+      {person===me?<Button onClick={()=>jump("People")}>Back to People</Button>:<PersonHeader person={who(person)} friend={false} back={()=>history.state?.fromSocial?history.back():jump("People")} removed={()=>jump("People")}/>}
       {groups
         .filter((g) => g.members.some((m) => m.id === person))
         .map((g) => {
@@ -741,29 +741,7 @@ export function Social({
             </section>
           );
         })}
-      {data.friends.some((f) => f.id === person) && (
-        <Button
-          onClick={() => {
-            navigate(person);
-          }}
-        >
-          See full friend profile
-        </Button>
-      )}
-      <h3>Recent check-ins</h3>
-      {posts
-        .filter((p) => p.owner === person)
-        .slice(0, 5)
-        .map((p) => (
-          <button
-            className="club-row"
-            key={p.key + p.group}
-            onClick={() => sheet(p, "comments")}
-          >
-            {p.title} · {group(p.group).name}
-            <small>{ago(p.at)}</small>
-          </button>
-        ))}
+      {checkIns}
     </div>
   ) : admin ? (
     <>
@@ -978,14 +956,6 @@ export function Social({
     <section className="social">
       <div className="soc-row social-title">
         <h1>Friends.</h1>
-        <button
-          aria-label="View friends"
-          aria-pressed={tab === "People"}
-          className="people-link"
-          onClick={() => jump("People")}
-        >
-          <Users size={19} />
-        </button>
         <Button
           variant="outlined"
           startIcon={<Plus />}
@@ -995,9 +965,9 @@ export function Social({
         </Button>
       </div>
       <div className="social-tabs">
-        {["Feed", "Groups", "Replies", "Reviews"].map((t) => {
+        {["Feed", "Groups", "People", "Replies", "Reviews"].map((t) => {
           const n =
-            t === "Reviews"
+            t==="People"?social.incoming?.length??0:t === "Reviews"
               ? data.inbox.filter((i) => i.status === "pending").length
               : t === "Replies"
                 ? threads.filter((x) => x.last.author !== me && !x.last.read)
@@ -1018,12 +988,12 @@ export function Social({
         autoHideDuration={4200}
         onClose={() => setReceipt("")}
       />
-      <div className="social-grid">
+      <div className={tab==="People"?"people-page":"social-grid"}>
         <div>{content}</div>
-        <aside>
+        {tab!=="People"&&<aside>
           {tab !== "Groups" && directory}
           {tab !== "Replies" && threadList}
-        </aside>
+        </aside>}
       </div>
       <Drawer
         anchor="bottom"

@@ -201,6 +201,9 @@ export async function mutateGroup(
     .eq("id", g.id)
     .eq("revision", g.revision)
     .select("id");
+  // An automatic read marker must never overwrite a newer group revision.
+  // Return the latest group on a conflict and retry on the next visit.
+  if(a==="seen" && !result.error && !result.data.length) return;
   if (result.error || !result.data.length) {
     throw Error("The group changed. Refresh and try again.");
   }

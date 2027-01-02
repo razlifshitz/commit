@@ -266,7 +266,10 @@ export function NotificationSheet({
     actions: ReactNode = primary("Done", close),
     Symbol = Icon,
     tone = "";
-  if (kind === "unassigned") {
+  if (kind === "request") {
+    heading = "Friend request";
+    actions = primary("View People",()=>go("reviews/people"));
+  } else if (kind === "unassigned") {
     const stopped = s.goals.find(g => g.id === alertKey.split(":")[1]);
     heading = stopped ? stopped.title + " ended" : "Goal ended";
     actions = stopped

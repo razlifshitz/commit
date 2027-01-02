@@ -40,9 +40,9 @@ export function ConfirmChange(
     ]
     : change.type === "unfriend"
     ? [
-      "Remove close friend",
-      "Remove " + change.person.name + " as a close friend?",
-      "You’ll both lose access to each other’s full profile and direct reviews. You’ll still see what you share in groups. To reconnect, send a new invite.",
+      "Remove friend",
+      "Remove " + change.person.name + " as a friend?",
+      "You’ll both lose access to each other’s goal progress and direct reviews. You’ll still see what you share in groups. To reconnect, send a new invite.",
     ]
     : change.type === "deleteGroup"
     ? [
@@ -64,7 +64,7 @@ export function ConfirmChange(
     : [
       "Remove member",
       "Remove " + change.person?.name + " from " + change.name + "?",
-      "They’ll lose access to this group and its reviews. Their posts and replies here will disappear. Other groups and close friendships stay the same.",
+      "They’ll lose access to this group and its reviews. Their posts and replies here will disappear. Other groups and friendships stay the same.",
     ];
   const close = () => {
     if (!saving) setOpen(false);

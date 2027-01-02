@@ -208,7 +208,7 @@ function Editor(
           <p>
             {group
               ? "Visible to members of this group."
-              : "Visible to close friends and people in your groups."}
+              : "Visible to friends and people in your groups."}
           </p>
           {group && (
             <TextField
