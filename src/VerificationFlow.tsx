@@ -12,10 +12,10 @@ import {
   DialogContent,
   DialogActions,
   IconButton,
-  Chip,
 } from "@mui/material";
-import { Camera, X, Info } from "lucide-react";
+import { Camera, X, Info, ChevronDown } from "lucide-react";
 import {
+  localDate,
   clockNow,
   exceptionAllowance,
   requestException,
@@ -216,12 +216,13 @@ export function VerificationFlow({
       .filter((r) => r.goalId === goal?.id)
       .slice()
       .reverse();
+  const historyDays = [...new Set([...records, ...requests].map(r => localDate(r.submittedAt, state.timezone)))].sort().reverse();
   const receipt = [...state.evidence, ...state.requests].find(
     (r) => r.id === requestId.current,
   );
   return (
     <>
-      <Dialog open={!!flow} onClose={close} fullWidth maxWidth="sm">
+      <Dialog open={!!flow} onClose={close} fullWidth maxWidth="sm" className={flow?.kind === "history" ? "evidence-history-dialog" : undefined}>
         <DialogTitle className="dialog-title">
           {goal?.title}
           <IconButton
@@ -235,7 +236,7 @@ export function VerificationFlow({
         <DialogContent key={submitted ? "sent" : "form"}>
           {goal && (
             <>
-              {flow?.kind === "history" && <h2>Evidence & review history</h2>}
+              {flow?.kind === "history" && <h2>History</h2>}
               {flow?.kind === "exception" && <h2>Request an exception</h2>}
               {flow?.kind !== "history" && !submitted && (
                 <>
@@ -485,61 +486,45 @@ export function VerificationFlow({
               )}
               {(submitted || flow?.kind === "history") && (
                 <>
-                  <h3>Evidence submissions</h3>
-                  {!records.length && (
-                    <p className="muted">
-                      No evidence submitted for this goal yet.
-                    </p>
-                  )}
-                  {records.map((e) => (
-                    <article className="review-history-entry" key={e.id}>
-                      <Chip label={e.status} size="small" />
-                      <p className="muted">
-                        Submitted {date(e.submittedAt)} · Due{" "}
-                        {date(e.deadlineAt)}
-                      </p>
-                      {e.photo && <EvidencePhoto photo={e.photo} deferred />}
-                      <p className="evidence-text">{e.text}</p>
-                      <p>
-                        {e.feedback ||
-                          (e.status === "pending"
-                            ? "Waiting for " + (e.friend || "review")
-                            : "")}
-                      </p>
-                      {e.reviewer && (
-                        <small className="muted">
-                          Reviewed by {e.reviewer}
-                        </small>
-                      )}
-                    </article>
-                  ))}
-                  <h3>Exceptions & extensions</h3>
-                  {!requests.length && (
-                    <p className="muted">
-                      No exception requests for this goal yet.
-                    </p>
-                  )}
-                  {requests.map((r) => (
-                    <article className="review-history-entry" key={r.id}>
-                      <Chip label={`${r.kind} · ${r.status}`} size="small" />
-                      <p className="evidence-text">{r.reason}</p>
-                      <p className="muted">
-                        Requested {date(r.submittedAt)} · Reviewer {r.friend}
-                        {r.newDueAt
-                          ? ` · Requested deadline ${date(r.newDueAt)}`
-                          : ""}
-                      </p>
-                      <p>
-                        {r.feedback ||
-                          (r.status === "pending"
-                            ? "Waiting for " + r.friend
-                            : "")}
-                      </p>
-                    </article>
-                  ))}
+                  {!historyDays.length && <p className="muted">No evidence or review requests for this goal yet.</p>}
+                  <div className="history-days">
+                  {historyDays.map(day => {
+                    const dayRecords = records.filter(r => localDate(r.submittedAt, state.timezone) === day);
+                    const dayRequests = requests.filter(r => localDate(r.submittedAt, state.timezone) === day);
+                    const latest = [...dayRecords, ...dayRequests].sort((a, b) => b.submittedAt - a.submittedAt)[0];
+                    const label = new Intl.DateTimeFormat("en-US", {timeZone: state.timezone, month: "short", day: "numeric", year: "numeric"}).format(latest.submittedAt);
+                    return <details className="history-day" key={`${goal.id}-${day}`}>
+                      <summary>
+                        <span className="history-day-date">{label}</span>
+                        <span className="history-day-result">
+                          <span className={`history-status history-status-${latest.status}`}>{latest.status}</span>
+
+                        </span>
+                        <ChevronDown className="history-day-chevron" size={18} aria-hidden="true" />
+                      </summary>
+                      <div className="history-day-content">
+                        {dayRecords.map(e => (
+                          <article className="history-mini-entry" key={e.id}>
+                            {dayRecords.length + dayRequests.length > 1 && <span className={`history-status history-status-${e.status}`}>{e.status}</span>}
+                            {e.text && <p className="evidence-text">{e.text}</p>}
+                            {e.photo && <EvidencePhoto photo={e.photo} deferred />}
+                            <small className="history-reviewer">{e.reviewer ? <>Reviewed by <bdi>{e.reviewer}</bdi></> : e.status === "pending" ? <>Waiting for <bdi>{e.friend || "review"}</bdi></> : ""}</small>
+                          </article>
+                        ))}
+                        {dayRequests.map(r => (
+                          <article className="history-mini-entry" key={r.id}>
+                            <span className={`history-status history-status-${r.status}`}>{r.kind === "extension" ? "Extension" : "Exception"} · {r.status}</span>
+                            <p className="evidence-text">{r.reason}</p>
+                            <small className="history-reviewer"><bdi>{r.reviewer || r.friend}</bdi></small>
+                          </article>
+                        ))}
+                      </div>
+                    </details>;
+                  })}
+                  </div>
                 </>
               )}
-              {!isBeta && (
+              {!isBeta && flow?.kind !== "history" && (
                 <Button
                   onClick={() => {
                     onClose();
