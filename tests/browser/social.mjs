@@ -193,6 +193,11 @@ try {
     await shot("feed");
     await click("People");
     await p.getByText("People in your groups · 3").waitFor();
+    assert.equal(await p.getByRole("button", {name: "Add friend"}).count(), 0);
+    await p.getByRole("button", {name: "Invite", exact: true}).waitFor();
+    Object.assign(session.social, { incoming: [], outgoing: [] });
+    await p.reload();
+    await p.getByText("People in your groups · 3").waitFor();
     await shot("people");
     await p.locator(".people-row").first().locator("button").first().click();
     await p.getByText("Group member",{exact:true}).waitFor();

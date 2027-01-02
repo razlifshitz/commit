@@ -36,10 +36,15 @@ function Portrait({ person }: { person: Person }) {
     </span>
   );
 }
+function supportsRequests(data: BetaData) {
+  return Array.isArray(data.social?.incoming) && Array.isArray(data.social?.outgoing);
+}
+
 export function FriendAction({ person }: { person: Person }) {
   const { data, busy, send, error } = useAccount()!;
   const [open, show] = useState(false), [failed, fail] = useState(false);
   const [working, setWorking] = useState("");
+  if (!supportsRequests(data)) return null;
   const incoming = data.social?.incoming?.includes(person.id);
   const outgoing = data.social?.outgoing?.includes(person.id);
   const action = outgoing ? "cancel" : incoming ? "accept" : "request";
@@ -265,7 +270,7 @@ export function People({ choose }: { choose: (id: string) => void }) {
         </Dialog>
         {data.friends.length === 0 && (
           <p>
-            Invite someone you know or add a group member. Friends can see each
+            Invite someone you know{supportsRequests(data) && " or add a group member"}. Friends can see each
             other’s goal progress.
           </p>
         )}
